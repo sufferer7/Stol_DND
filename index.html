@@ -142,6 +142,10 @@ details.sub[open]>summary{color:#d9a441;border-bottom:1px solid #3a3326}
 details.sub>.subb{padding:4px 10px 8px}
 details.sub .pv{display:block;font-weight:400;font-size:12.5px;color:#9a917a;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 details.sub[open] .pv{display:none}
+details.sub>summary{position:relative;padding-right:150px}
+.rdone{position:absolute;right:8px;top:6px;font-size:12px;padding:2px 8px;font-weight:400;color:#9a917a}
+details.sub.done{opacity:.55;border-color:#3f6b3f}
+details.sub.done .rdone{color:#7fd17f;border-color:#3f6b3f}
 .tgall{float:right;font-size:11.5px;padding:1px 8px;border-radius:10px;font-weight:400;text-transform:none}
 .itrow{background:#242018;border:1px solid #3a3326;border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:4px}
 .itrow .f{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
@@ -2860,7 +2864,7 @@ $('#imp').onclick=()=>pickFile('.json,application/json',f=>f.text().then(t=>{try
   // файл эпизода (нет полей карты на верхнем уровне): берём вид первой локации, иначе карта будет пустой
   const cm=S.maps.find(x=>x.id===S.mapId);if(cm&&d.grid==null&&d.cols==null&&d.map==null)MAPF.forEach(k=>S[k]=cm[k]);
   save();renderAll(true);syncInputs()}catch(e){alert('Это не файл стола')}}));
-$('#reset').onclick=()=>{if(confirm('Очистить стол? Сначала лучше сделать «Экспорт».')){S=blank();save();renderAll(true);syncInputs()}};
+$('#reset').onclick=()=>{if(confirm('Очистить стол? Сначала лучше сделать «Экспорт».')){S=blank();try{localStorage.removeItem('dnd-mread')}catch(_){}save();renderAll(true);syncInputs()}};
 function syncInputs(){$('#notes').value=S.notes;$('#story').value=S.story;renderItems();renderKnowGM()}
 // ---------- Вкладка «Мастер»: чтение по сценам ----------
 // Текст Заметок и Истории размечен: «# Сцена», «## Раздел» (кнопка-ссылка), «### Блок» (сворачивается, «### +» открыт),
@@ -2922,7 +2926,7 @@ function renderMaster(){
   const sec=(title,lines,subs)=>{const i='ms'+id++;if(title)links.push([i,title]);
     const pv=u=>{const f=u.lines[0]||'';if(!f.startsWith('🗣'))return'';const t=f.replace(/^🗣\s*/,'').replace(/\*\*/g,'');return`<span class="pv">${esc(t.slice(0,110))}${t.length>110?'…':''}</span>`};
     const tg=title&&subs.length>1?`<button class="tgall" data-tg="${i}">▾ раскрыть всё</button>`:'';
-    return`<section class="msec" id="${i}">${title?`<h3>${esc(title)}${tg}</h3>`:''}${lines.map(mLine).join('')}${subs.map(u=>`<details class="sub" name="${i}"${u.open?' open':''}><summary>${mFmt(u.title)}${pv(u)}</summary><div class="subb">${isPriv(u.title)&&u.lines.length?`<div class="m kl wh">${sendRow(blkTxt(u.lines),whoFor(u.title))}</div>`:''}${u.lines.map(mLine).join('')}</div></details>`).join('')}</section>`};
+    return`<section class="msec" id="${i}">${title?`<h3>${esc(title)}${tg}</h3>`:''}${lines.map(mLine).join('')}${subs.map(u=>{const rk=mScene+'|'+u.title,dn=rdGet().includes(rk);return`<details class="sub${dn?' done':''}" name="${i}"${u.open?' open':''}><summary>${mFmt(u.title)}<button class="rdone" data-rd="${esc(rk)}" title="Отметка только у тебя: что уже прочитано вслух">${dn?'✓ прочитано':'☐ прочитано?'}</button>${pv(u)}</summary><div class="subb">${isPriv(u.title)&&u.lines.length?`<div class="m kl wh">${sendRow(blkTxt(u.lines),whoFor(u.title))}</div>`:''}${u.lines.map(mLine).join('')}</div></details>`}).join('')}</section>`};
   if(n)h+=n.raw?rawH(n.raw):n.intro.map(mLine).join('');
   if(s){
     if(s.raw)h+=rawH(s.raw);
@@ -2942,7 +2946,10 @@ function renderMaster(){
   if(opS===mScene){const ds=body.querySelectorAll('details.sub');if(ds.length===op.length)ds.forEach((d,i)=>{if(op.filter(Boolean).length>1)d.removeAttribute('name');d.open=op[i]})}body.dataset.s=mScene; // после кнопки раскрытые блоки не схлопываются
 }
 $('#mscenes').onclick=e=>{const b=e.target.closest('[data-sc]');if(!b)return;mScene=b.dataset.sc;try{localStorage.setItem('dnd-mscene',mScene)}catch(_){}renderMaster();$('#mscroll').scrollTop=0};
+// Отметки «прочитано» у блоков текста: только у ведущего, в его браузере (localStorage)
+const rdGet=()=>{try{return JSON.parse(localStorage.getItem('dnd-mread')||'[]')}catch(_){return[]}};
 $('#mbody').onclick=e=>{
+  const rd=e.target.closest('[data-rd]');if(rd){e.preventDefault();const a=rdGet(),k=rd.dataset.rd,i=a.indexOf(k);if(i<0)a.push(k);else a.splice(i,1);try{localStorage.setItem('dnd-mread',JSON.stringify(a.slice(-400)))}catch(_){}return renderMaster()}
   const kn=e.target.closest('[data-kn]');if(kn){const[k,v]=kn.dataset.kn.split('|'),A=mAct[+k.slice(1)];let c=S.clues.find(x=>x.t===A.n);if(!c){c={id:uid(),t:A.n,x:A.x,to:[]};S.clues.unshift(c)}return knClick(c,v)}
   const mw=e.target.closest('[data-mw]');if(mw){const[k,h]=mw.dataset.mw.split('|');whisper(h,mAct[+k].x);return}
   const b=e.target.closest('[data-tg]');if(!b)return;
