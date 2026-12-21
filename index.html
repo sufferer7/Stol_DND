@@ -310,7 +310,7 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
   <span id="mem" class="gm" title=""></span>
   <button id="d3tog" title="Кубики в окошке: объёмные (3D) или плоские (2D). Плоские легче для слабого телефона">🎲 Кубики: 3D</button>
   <button id="fxtog" title="Заставка перед кубиками (мечи, магия, лечение): включить или выключить. Только у тебя">✨ Анимации: вкл</button>
-  <span id="musbox" title="Громкость музыки. Только у тебя"><button id="mustog">🔊 Музыка: вкл</button> <input id="musvol" type="range" min="0" max="100" value="40" style="width:70px;vertical-align:middle"></span>
+  <span id="musbox" title="Громкость музыки. Только у тебя"><button id="mustog">🔊 Музыка: вкл</button> <input id="musvol" type="range" min="0" max="100" value="40" style="width:110px;height:18px;vertical-align:middle;accent-color:#d9a441;cursor:pointer"> <b id="muspct" style="display:inline-block;min-width:38px;text-align:right;font-variant-numeric:tabular-nums">40%</b></span>
   <button id="hudtog" title="Переключить вид героя: панель внизу как в Dota или классическая карточка справа">🎮 Вид: панель</button>
   <span id="netinfo"></span>
   <button id="openroom" class="gm" title="Дать игрокам подключиться">Открыть комнату</button>
@@ -429,6 +429,8 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
       <h2>Журнал бросков <button id="logclr" class="gm" title="Стереть записи журнала (хиты и состояние героев не меняются)" style="font-size:11px;padding:1px 6px">🧹 Очистить</button></h2>
       <ul id="log"></ul>
     </section>
+    <!-- Авторство музыки: требует лицензия CC BY 4.0, не убирать -->
+    <p lang="en" style="font-size:10px;color:#888;margin:8px">Music by Kevin MacLeod (incompetech.com), licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">Creative Commons: By Attribution 4.0</a>: "Fiddles McGinty", "Midnight Tale", "Heroic Age", "Death of Kings", "Ancient Rite", "Movement Proposition", "Strength of the Titans".</p>
     <!-- Авторство SRD: требует лицензия CC BY 4.0, не убирать -->
     <p lang="en" style="font-size:10px;color:#888;margin:8px">This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at <a href="https://www.dndbeyond.com/srd" target="_blank" rel="noopener" style="color:inherit">https://www.dndbeyond.com/srd</a>. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noopener" style="color:inherit">https://creativecommons.org/licenses/by/4.0/legalcode</a>.</p>
   </aside>
@@ -1466,7 +1468,7 @@ function renderHud(){
   const r=u.maxHp?u.hp/u.maxHp:0,pct=Math.max(0,Math.min(100,r*100)),prev=hpPrev.get(u.id);
   const hp=`<div class="hbar${r<=.25?' low':r<=.5?' mid':''}"><i style="width:${prev==null?pct:prev}%" data-to="${pct}"></i>${u.maxHp<=60?`<span class="cl" style="--n:${Math.max(1,u.maxHp)}"></span>`:''}<b>${u.hp} / ${u.maxHp}${u.thp?` +${u.thp} 💙`:''}</b></div>`;
   hpPrev.set(u.id,pct);
-  const inv=hero?`<div class="hinv"><div class="grid">${Array.from({length:6},(_,i)=>itSlot(u.inv[i],i)).join('')}</div><div class="rel">${itSlot(u.relic,'r')}<span class="coins" title="Монеты">🪙 ${u.coins}</span></div></div>`:'';
+  const inv=hero?`<div class="hinv"><div class="grid">${Array.from({length:6},(_,i)=>itSlot(u.inv[i],i)).join('')}</div><div class="rel">${itSlot(u.relic,'r')}<span class="coins" data-coin title="Монеты. Нажми, чтобы отдать монету другому герою" style="cursor:pointer">🪙 ${u.coins}</span></div></div>`:'';
   // Проверки вне боя: переключатель «Проверка / Спасбросок / Навык», шесть кнопок меняют значения под выбранный режим
   const CKM=[['chk','Проверка'],['sav','Спасбросок'],['skill','Навык']],cm=CKM.some(x=>x[0]===hudChk)?hudChk:'chk';
   const ckb=cm==='skill'?GROUPS.map(([g])=>[g,g,grB(u,g),grLv(u,g)]):ST.map(([k,n])=>[k,n,cm==='sav'?saveB(u,k):stm(u,k),cm==='sav'?(u.sv.includes(k)?1:0):0]);
@@ -1613,7 +1615,21 @@ $('#itpop').addEventListener('click',e=>{
   if(a==='edit')itemEdit(u,i);
   if(a==='del'){if(i==='r')u.relic=null;else u.inv.splice(i,1);save();renderAll(true)}
 });
-$('#itpop').addEventListener('change',e=>{const s=e.target.closest('[data-ip]'),p=$('#itpop'),u=byId(p.dataset.u),i=+p.dataset.i;if(!s||!s.value||!u||!u.inv[i])return;p.hidden=true;
+// Монеты: отдать одну монету другому герою (как предмет)
+function passCoin(u,h){
+  if(!u||u.kind!=='hero'||!h||h===u||h.kind!=='hero')return 'Некому отдать';
+  if(u.coins<1)return 'У тебя нет монет';
+  u.coins--;h.coins++;logMsg(`🪙 ${u.name} отдаёт монету: ${h.name} (у ${u.name.split(' ')[0]} ${u.coins}, у ${h.name.split(' ')[0]} ${h.coins})`);save();renderAll(true);return '';
+}
+function coinPop(u,el){
+  const p=$('#itpop');hideTip();
+  p.innerHTML=`<b>🪙 Монеты: ${u.coins}</b><p>Отдать одну монету другому герою</p><div class="pb"><select data-ip title="Отдать одну монету"><option value="">Отдать…</option>${S.units.filter(h=>h.kind==='hero'&&h!==u).map(h=>`<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select><button data-ia="x">✕</button></div>`;
+  p.dataset.i='c';p.dataset.u=u.id;p.hidden=false;
+  const r=el.getBoundingClientRect();p.style.left=Math.max(6,Math.min(innerWidth-p.offsetWidth-6,r.left-80))+'px';p.style.bottom=(innerHeight-r.top+8)+'px';p.style.top='auto';
+}
+$('#itpop').addEventListener('change',e=>{const s=e.target.closest('[data-ip]'),p=$('#itpop'),u=byId(p.dataset.u);
+  if(s&&s.value&&u&&p.dataset.i==='c'){p.hidden=true;if(isPlayer)return send({c:'act',type:'passcoin',to:s.value});const er=passCoin(u,byId(s.value));if(er)hudMsg(er);return}
+  const i=+p.dataset.i;if(!s||!s.value||!u||!u.inv[i])return;p.hidden=true;
   if(isPlayer)return send({c:'act',type:'pass',i,n:u.inv[i].name,to:s.value});const er=passItem(u,i,byId(s.value));if(er)hudMsg(er)});
 // Выбор цели: нажал способность (кнопка или клавиша) → курсор-прицел → клик по фишке на карте
 function bar(txt,btns){
@@ -1739,6 +1755,7 @@ $('#hud').addEventListener('click',e=>{
   const fe=e.target.closest('[data-fe]');if(fe){if(isPlayer)send({c:'act',type:'esc',aid:fe.dataset.fe});else{tryEsc(u,fe.dataset.fe,false);renderAll(true)}return}
   const fw=e.target.closest('[data-fw]');if(fw&&!isPlayer){logMsg(FLAWS[fw.dataset.fw][2](u.name.split(' ')[0]));return}
   const fk=e.target.closest('[data-fx]');if(fk&&!isPlayer){if(fk.dataset.fx==='thp')u.thp=0;else dropFx(u,fk.dataset.fx);save();return renderAll(true)}
+  const cn=e.target.closest('[data-coin]');if(cn&&u.kind==='hero')return coinPop(u,cn);
   const iv=e.target.closest('[data-iv]');if(iv){const i=iv.dataset.iv==='r'?'r':+iv.dataset.iv;return itemPop(u,i,iv)}
   const c=e.target.closest('[data-ch]');if(!c||c.disabled)return;
   const k=c.dataset.ch;
@@ -2257,13 +2274,13 @@ function drawCoin(g,W,H,p){
 // ---------- Музыка: звуки рождаются прямо в браузере (WebAudio), файлов нет ----------
 // Каждой локации можно выбрать фон, и отдельно музыку боя (играет, пока идёт инициатива и на карте есть живой враг). Громкость у каждого своя.
 const MUSIC=[
-  {id:'tavern',name:'Таверна: гул, лютня',kind:'loc'},
-  {id:'night',name:'Тихая ночь: ветер, сверчки',kind:'loc'},
-  {id:'road',name:'Дорога: ветер, птицы',kind:'loc'},
-  {id:'hall',name:'Замок: камин, мрачный гул',kind:'loc'},
-  {id:'cellar',name:'Погреб: капли, шорохи',kind:'loc'},
-  {id:'battle',name:'Бой: барабаны',kind:'battle'},
-  {id:'boss',name:'Бой с боссом: тяжёлый',kind:'battle'}
+  {id:'tavern',name:'Таверна: джига',kind:'loc'},
+  {id:'night',name:'Тихая ночь: спокойная',kind:'loc'},
+  {id:'road',name:'Дорога: героическая',kind:'loc'},
+  {id:'hall',name:'Замок: торжественная медь',kind:'loc'},
+  {id:'cellar',name:'Погреб: таинственная',kind:'loc'},
+  {id:'battle',name:'Бой: перкуссия',kind:'battle'},
+  {id:'boss',name:'Бой с боссом: эпичная',kind:'battle'}
 ];
 const MUS={ctx:null,master:null,cur:null,vol:.4,mute:false};
 try{const v=localStorage.getItem('dnd-mvol');if(v!=null&&!isNaN(+v))MUS.vol=Math.max(0,Math.min(1,+v));MUS.mute=localStorage.getItem('dnd-mmute')==='1'}catch(e){}
@@ -2380,11 +2397,24 @@ function musPlay(id){
   const ctx=MUS.ctx;if(!ctx||ctx.state!=='running')return;
   if((MUS.cur?MUS.cur.id:'')===id)return;
   const old=MUS.cur;MUS.cur=null;
-  if(old){old.out.gain.setTargetAtTime(0,ctx.currentTime,.5);setTimeout(()=>old.stop(),2600)}
-  if(!id||!MUSB[id])return;
+  if(old){if(old.a)fadeA(old,0,1500,()=>{old.a.pause();old.a.src=''});else{old.out.gain.setTargetAtTime(0,ctx.currentTime,.5);setTimeout(()=>old.stop(),2600)}}
+  if(!id)return;
+  if(MUSF.has(id)){ // настоящий файл музыки; если не загрузился, играет синтез
+    const a=new Audio(MUSDIR+id+'.mp3');a.loop=true;a.volume=0;const tr={id,a,k:0};MUS.cur=tr;
+    a.onerror=()=>{if(MUS.cur===tr){MUSF.delete(id);MUS.cur=null;musPlay(id)}};
+    a.play().then(()=>fadeA(tr,1,1500)).catch(()=>{});return;
+  }
+  if(!MUSB[id])return;
   const out=ctx.createGain();out.gain.value=0;out.connect(MUS.master);
   const tr=MUSB[id](ctx,out);tr.id=id;tr.out=out;MUS.cur=tr;
   out.gain.setTargetAtTime(1,ctx.currentTime,.7);
+}
+// Файлы музыки (Kevin MacLeod, CC BY 4.0, см. подпись внизу): assets/music/<id>.mp3, на GitHub Pages music/<id>.mp3
+const MUSDIR=/\/app\/[^/]*$/.test(location.pathname)?'../assets/music/':'music/';
+const MUSF=new Set(['tavern','night','road','hall','cellar','battle','boss']);
+function fadeA(tr,to,ms,done){ // плавно меняет громкость файла до to (0..1) от общей громкости
+  const a=tr.a,from=tr.k,t0=performance.now();clearInterval(tr.iv);
+  tr.iv=setInterval(()=>{const p=Math.min(1,(performance.now()-t0)/ms);tr.k=from+(to-from)*p;a.volume=Math.max(0,Math.min(1,tr.k*MUS.vol));if(p>=1){clearInterval(tr.iv);done&&done()}},50);
 }
 // Что играть сейчас: в бою (идёт инициатива и на этой карте есть живой враг) музыка боя, иначе музыка локации
 const musWant=()=>{
@@ -2402,7 +2432,7 @@ const musUnlock=()=>{ // браузер включает звук только �
 document.addEventListener('pointerdown',musUnlock,true);document.addEventListener('keydown',musUnlock,true);
 function musUi(){
   $('#mustog').textContent=MUS.mute?'🔇 Музыка: выкл':'🔊 Музыка: вкл';
-  $('#musvol').value=Math.round(MUS.vol*100);
+  $('#musvol').value=Math.round(MUS.vol*100);$('#muspct').textContent=Math.round(MUS.vol*100)+'%';
 }
 $('#mustog').onclick=()=>{
   MUS.mute=!MUS.mute;try{localStorage.setItem('dnd-mmute',MUS.mute?'1':'0')}catch(e){}
@@ -2410,8 +2440,9 @@ $('#mustog').onclick=()=>{
   musUi();
 };
 $('#musvol').oninput=e=>{
-  MUS.vol=Math.max(0,Math.min(1,e.target.value/100));try{localStorage.setItem('dnd-mvol',String(MUS.vol))}catch(x){}
+  MUS.vol=Math.max(0,Math.min(1,e.target.value/100));$('#muspct').textContent=Math.round(MUS.vol*100)+'%';try{localStorage.setItem('dnd-mvol',String(MUS.vol))}catch(x){}
   if(MUS.master)MUS.master.gain.setTargetAtTime(MUS.vol,MUS.ctx.currentTime,.05);
+  if(MUS.cur&&MUS.cur.a)MUS.cur.a.volume=Math.max(0,Math.min(1,MUS.cur.k*MUS.vol));
 };
 musUi();
 // Выбор треков ведущим: музыка этой локации и музыка боя
@@ -3467,6 +3498,7 @@ function command(c,d){
   }
   if(d.c==='seen'){const ids=(Array.isArray(d.ids)?d.ids:[]).slice(0,100).map(String);let n=0;S.msgs.forEach(m=>{if(m.to===u.name&&!m.r&&ids.includes(m.id)){m.r=true;n++}});if(n){save();renderKnowGM()}return}
   if(d.c==='act'&&(d.type==='eat'||d.type==='pass')){const i=Math.round(num(d.i,-1));if(!u.inv[i]||u.inv[i].name!==d.n)return deny('Такого предмета уже нет');const er=d.type==='eat'?eatItem(u,i):passItem(u,i,byId(String(d.to||'')));return er?deny(er):undefined}
+  if(d.c==='act'&&d.type==='passcoin'){const er=passCoin(u,byId(String(d.to||'')));return er?deny(er):undefined}
   if(d.c==='act'&&d.type==='item'){const i=d.i==='r'?'r':Math.round(num(d.i,-1));if(i==='r'?!u.relic:!(i>=0&&i<u.inv.length))return deny('Такого предмета нет');return useItem(u,i)} // предмет не бросок: ждать «Принять» не нужно
   if(locked(u.id))return deny('Подожди: ведущий ещё не принял прошлое действие');
   if(d.c==='die'){
