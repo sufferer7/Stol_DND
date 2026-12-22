@@ -54,6 +54,11 @@ h2{font-size:13px;margin:0 0 8px;color:#d9a441;text-transform:uppercase;letter-s
 .token .say b{display:block;font-size:11px;color:#8a5a00;margin-bottom:1px}
 .token .say::after{content:'';position:absolute;left:50%;top:100%;margin-left:-8px;border:8px solid transparent;border-top-color:#d9a441}
 .token .say.below{bottom:auto;top:calc(100% + 30px)}.token .say.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#d9a441}
+#picov{position:fixed;inset:0;background:#000e;z-index:260;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+#picov[hidden]{display:none}
+#picimg{max-width:94vw;max-height:80vh;border:3px solid #d9a441;border-radius:10px;box-shadow:0 8px 40px #000}
+#piccap{color:#eee;font-size:15px}#picoff{background:#3a2a10;color:#f3d9a0;border:1px solid #d9a441;border-radius:8px;padding:8px 16px;cursor:pointer;font-size:14px}
+.m.pc{display:flex;gap:10px;align-items:center}.m.pc img{width:110px;border-radius:6px;border:1px solid #d9a441}.picb{cursor:pointer;background:#2a2418;color:#f3d9a0;border:1px solid #d9a441;border-radius:8px;padding:6px 12px}.picb.on{background:#6b4a10;color:#fff}
 @keyframes sayin{from{opacity:0;transform:translateX(-50%) scale(.85)}to{opacity:1;transform:translateX(-50%) scale(1)}}
 .spkb{padding:0 6px;margin-right:6px;font-size:12px;line-height:18px;background:#4a3a14;border-color:#8a6a1e}
 #toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#2a2418;color:#eee;border:1px solid #d9a441;border-radius:8px;padding:8px 14px;z-index:300;font-size:13px;max-width:80vw}
@@ -463,6 +468,7 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
   <div class="row" style="margin:0"><button id="itok" class="on">Сохранить</button><button id="itno">Отмена</button></div></div></div>
 <div id="whdlg" class="mdl" hidden><div><b id="whn"></b><textarea id="whd" maxlength="1500" placeholder="Увидит только этот игрок"></textarea><div class="row" style="margin:0"><button id="whok" class="on">Отправить</button><button id="whno">Отмена</button></div></div></div>
 <div id="rdv" hidden><div class="rh"><b id="rdt"></b><span id="rdn"></span><button id="rdx">✕ Закрыть</button></div><div class="rb"><div class="rin" id="rdb"></div></div><div class="rf"><button id="rdp">◀ Назад</button><button id="rdf" class="on">Дальше ▶</button></div></div>
+<div id="picov" hidden><img id="picimg" alt=""><div id="piccap"></div><button id="picoff">Убрать у всех</button></div>
 <div id="whpop" class="mdl" hidden><div><b>🤫 Это видишь только ты</b><p id="whtxt"></p><button id="whgot" class="on">Прочитал</button></div></div>
 <div id="wpdlg" hidden><div><b id="wpt"></b><small>Меняй только то, что нужно, остальное останется как было</small><div id="wpf"></div><div class="row" style="margin:0"><button id="wpb" class="on">На этот бой</button><button id="wpp">Навсегда</button><button id="wpn">Отмена</button></div></div></div>
 <div id="dicebox" hidden><div class="dcard"><div class="dwho"></div><div class="dttl"></div><div class="dcvw"><canvas id="dcv" width="560" height="280"></canvas></div><div class="dres"></div><div class="dsub"></div><div class="dhint">клик — пропустить</div></div></div>
@@ -801,7 +807,7 @@ function rollDice(expr,crit){
   return{tot,txt:parts.join(' ')||'0',dice}; // dice — выпавшие кости для окошка с кубиками
 }
 
-function blank(){return{map:null,mapW:1600,mapH:1000,cols:100,rows:70,grid:50,showGrid:true,zoom:1,mapX:0,mapY:0,sx:0,sy:0,spawn:null,music:'',battle:'battle',maps:[{id:'m1',name:'Локация 1'}],mapId:'m1',units:[],cur:null,round:1,notes:'',story:'',lines:[],log:[],who:'',sel:'',items:DEF_ITEMS.map(i=>({...i})),clues:[],msgs:[]}}
+function blank(){return{map:null,mapW:1600,mapH:1000,cols:100,rows:70,grid:50,showGrid:true,zoom:1,mapX:0,mapY:0,sx:0,sy:0,spawn:null,music:'',battle:'battle',maps:[{id:'m1',name:'Локация 1'}],mapId:'m1',units:[],cur:null,round:1,notes:'',story:'',lines:[],log:[],who:'',sel:'',items:DEF_ITEMS.map(i=>({...i})),clues:[],msgs:[],pics:{},show:null}}
 function clampZoom(z){return Math.max(.1,Math.min(3,+z.toFixed(3)))}
 function clampCells(v,d){return Math.max(10,Math.min(300,Math.round(num(v,d))))}
 // Размер поля в пикселях; картинка карты лежит в левом верхнем углу и не обрезается
@@ -841,12 +847,16 @@ function clean(d){
   s.items=(Array.isArray(s.items)?s.items:[]).filter(i=>i&&typeof i==='object').slice(0,60).map(cleanItem);
   s.clues=cleanClues(s.clues);s.msgs=cleanMsgs(s.msgs);
   s.say=s.say&&typeof s.say==='object'&&s.say.u&&s.say.t?{u:String(s.say.u),t:String(s.say.t).slice(0,400),n:num(s.say.n)}:null;
+  s.pics=cleanPics(s.pics);
+  s.show=s.show&&typeof s.show==='object'&&s.show.t?{t:String(s.show.t).slice(0,80),n:num(s.show.n),img:typeof s.show.img==='string'&&IMG_RE.test(s.show.img)?s.show.img:null}:null;
   s.units=(Array.isArray(s.units)?s.units:[]).filter(u=>u&&typeof u==='object').map(normUnit);
   s.units.forEach(u=>{if(!s.maps.some(m=>m.id===u.mapId))u.mapId=s.mapId});
   return s;
 }
 // Улики: {id, t название, x текст, to имена героев, кто её видит}. Секретные реплики: {id, to имя героя, x текст, r прочитал}
 const RENAME={"Гастон Золотистый":"Глистон Золотистый","Брундюк Каменный Лоб":"Брундюк Каменный Хуй"},reName=n=>RENAME[n]||n; // герои переименованы 2026-12-21: старые сохранения
+// Картинки сцен эпизода: {название: data:image/…}. Строка «🖼 Название» в тексте даёт кнопку «Показать игрокам»
+const cleanPics=p=>{const o={};if(p&&typeof p==='object'&&!Array.isArray(p))Object.keys(p).slice(0,60).forEach(k=>{if(typeof p[k]==='string'&&IMG_RE.test(p[k]))o[String(k).slice(0,80)]=p[k]});return o};
 const cleanClues=a=>(Array.isArray(a)?a:[]).filter(c=>c&&typeof c==='object').slice(0,100).map(c=>({id:String(c.id||uid()).slice(0,12),t:String(c.t||'Улика').slice(0,80),x:String(c.x||'').slice(0,1200),to:(Array.isArray(c.to)?c.to:[]).map(n=>reName(String(n)).slice(0,60)).slice(0,20)}));
 const cleanMsgs=a=>(Array.isArray(a)?a:[]).filter(m=>m&&typeof m==='object'&&m.to&&m.x).slice(0,100).map(m=>({id:String(m.id||uid()).slice(0,12),to:reName(String(m.to)).slice(0,60),x:String(m.x).slice(0,1500),r:!!m.r}));
 // Где участник стоял на каждой локации (чтобы вернуть на то же место)
@@ -860,7 +870,7 @@ function normUnit(u){
   n.name=reName(n.name);derive(n);if(UPR)upgrade(n);return n;
 }
 let UPR=false; // станет true, когда загружены таблицы героев и врагов (см. upgrade)
-function load(){if(isPlayer)return blank();try{const s=clean(JSON.parse(localStorage.getItem(KEY)));s.aoe=null;s.say=null;return s}catch(e){return blank()}}
+function load(){if(isPlayer)return blank();try{const s=clean(JSON.parse(localStorage.getItem(KEY)));s.aoe=null;s.say=null;s.show=null;return s}catch(e){return blank()}}
 let S=load(),saveT;
 function save(){if(isPlayer)return;clearTimeout(saveT);saveT=setTimeout(()=>{broadcast();try{const j=JSON.stringify(S);localStorage.setItem(KEY,j);$('#warn').textContent='';memUpd(j.length)}catch(e){$('#warn').textContent='⚠ Память браузера заполнена — сделай «Экспорт»'}},300)}
 // Индикатор: сколько места занято в браузере (предел ~5 млн знаков на сайт) и чем: карты, портреты или остальное
@@ -2862,9 +2872,10 @@ function importEpisode(raw){
   const add=(k,t)=>{if(t.trim())S[k]=(S[k]?S[k]+'\n\n— — —\n\n':'')+t};
   add('story',d.story);add('notes',d.notes);
   if(Array.isArray(raw.items))d.items.map(wingItem).forEach(i=>{if(!S.items.some(o=>o.name===i.name))S.items.push(i)}); // предметы сюжета из файла: только новые по названию
+  let np=0;if(raw.pics&&typeof raw.pics==='object')Object.entries(cleanPics(raw.pics)).forEach(([k,v])=>{if(!S.pics[k])np++;S.pics[k]=v});
   let nc=0;if(Array.isArray(raw.clues))d.clues.forEach(c=>{if(!S.clues.some(o=>o.t===c.t)){S.clues.push({...c,id:uid()});nc++}});
   save();renderAll(true);syncInputs();
-  alert(`Эпизод добавлен: локаций ${nm}, фишек ${us.length}${nc?`, улик ${nc}`:''}. Открой нужную локацию в списке.`);
+  alert(`Эпизод добавлен: локаций ${nm}, фишек ${us.length}${nc?`, улик ${nc}`:''}${np?`, картинок ${np}`:''}. Открой нужную локацию в списке.`);
   return{maps:nm,units:us.length};
 }
 $('#impep').onclick=()=>pickFile('.json,application/json',f=>f.text().then(t=>{try{importEpisode(JSON.parse(t))}catch(e){alert('Это не файл эпизода')}}));
@@ -2905,9 +2916,12 @@ function whoFor(t){t=String(t).toLowerCase();const hs=heroNames();let h=hs.filte
   if(!h.length&&/съел/.test(t))h=S.units.filter(u=>u.kind==='hero'&&u.ab.some(b=>FLAWS[b.name]&&b.name!=='Куриный Переполох')).map(u=>u.name);return h.length?h:hs}
 function sendRow(x,to){const i=mAct.push({k:'💬',n:'',x})-1;if(!to.length)return '<div class="kn"><small>героев на столе нет</small></div>';
   return '<div class="kn">'+to.map(h=>{const s=S.msgs.find(m=>m.to===h&&m.x===x),n=esc(short(h));return `<button data-mw="${i}|${esc(h)}" class="${s?'on':''}">${s?'✓ '+n+(s.r?': прочитал':': отправлено')+', ещё раз':'💬 Отправить лично: '+n}</button>`}).join('')+'</div>'}
-const blkTxt=L=>L.filter(l=>!/^(🤫|🎲|🔀|🎁|⚔|🎯|🔎)/u.test(l)).map(l=>l.replace(/^(🗣|🤫|🎲|🔀|🎁|⚔️?|🎯|💬|🔎)\s*/u,'').replace(/\*\*/g,'')).filter(Boolean).join('\n');
+const blkTxt=L=>L.filter(l=>!/^(🤫|🎲|🔀|🎁|⚔|🎯|🔎|🖼)/u.test(l)).map(l=>l.replace(/^(🗣|🤫|🎲|🔀|🎁|⚔️?|🎯|💬|🔎)\s*/u,'').replace(/\*\*/g,'')).filter(Boolean).join('\n');
 const isPriv=t=>/личн|только (ему|ей)\b/i.test(t);
 function mLine(l){
+  const pc=l.match(/^🖼\s*(.+)$/u);
+  if(pc){const n=pc[1].replace(/\*\*/g,'').trim(),on=S.show&&S.show.t===n;
+    return S.pics[n]?`<div class="m pc"><img src="${S.pics[n]}" alt=""><button class="picb ${on?'on':''}" data-pic="${esc(n)}">${on?'✓ показано игрокам, убрать':'🖼 Показать игрокам: '+esc(n)}</button></div>`:`<div class="m pc"><small>🖼 ${esc(n)}: картинки нет в этом столе (импортируй эпизод заново)</small></div>`}
   const k=l.match(/^(🔎|💬)\s*([^:]{1,80}):\s*(.+)$/u);
   if(k){const i=mAct.push({k:k[1],n:k[2].replace(/\*\*/g,'').trim(),x:k[3].replace(/\*\*/g,'').replace(/^«(.*)»$/,'$1')})-1,A=mAct[i];
     if(A.k==='🔎'){const c=S.clues.find(c=>c.t===A.n)||{to:[]};return `<div class="m kl"><b>🔎 ${esc(A.n)}</b>: ${esc(A.x)}<div class="kn">${clueBtns(c,'m'+i)}</div></div>`}
@@ -2938,6 +2952,21 @@ function sayNow(name,text){
   S.say={u:u.id,t:String(text).slice(0,400),n:Date.now()};save();renderBoard();
   clearTimeout(sayT);sayT=setTimeout(()=>{S.say=null;save();renderBoard()},Math.min(30000,5000+S.say.t.length*70));
 }
+// Картинка сцены: ведущий показывает её всем игрокам на весь экран, игрок закрывает кликом у себя, ведущий убирает у всех
+function renderPic(){
+  const o=$('#picov'),sh=S.show;let vis=!!(sh&&sh.img);if(vis&&isPlayer&&picDone===sh.n)vis=false;
+  o.hidden=!vis;if(vis){$('#picimg').src=sh.img;$('#piccap').textContent=sh.t}
+  $('#picoff').hidden=isPlayer;
+}
+let picDone=0;
+function showPic(n){
+  if(!S.pics[n])return;
+  S.show=S.show&&S.show.t===n?null:{t:n,n:Date.now(),img:S.pics[n]};
+  save();renderPic();renderKnowGM();
+}
+$('#picov').addEventListener('click',e=>{if(isPlayer){picDone=S.show?S.show.n:0;renderPic()}else if(e.target.id==='picoff'){S.show=null;save();renderPic();renderKnowGM()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#picov').hidden){if(isPlayer){picDone=S.show?S.show.n:0}else S.show=null;save();renderPic()}});
+document.addEventListener('click',e=>{const b=e.target.closest('.picb');if(!b||isPlayer)return;e.preventDefault();showPic(b.dataset.pic)});
 document.addEventListener('click',e=>{const b=e.target.closest('.spkb');if(!b||isPlayer)return;e.preventDefault();e.stopPropagation();sayNow(b.dataset.sn,b.dataset.st)});
 function mBook(){
   const map=new Map(),ord=[];
@@ -3502,7 +3531,7 @@ function viewFor(){
     if(c.onMap&&!open.has(c.mapId)){c.onMap=false;c.mapId=''}
     return c});
   const ids=new Set(units.map(u=>u.id));
-  return{battle:S.battle,say:S.say&&ids.has(S.say.u)?S.say:null,maps,units,aoe:S.aoe&&open.has(S.aoe.map)?S.aoe:null,cur:ids.has(S.cur)?S.cur:null,round:S.round,who:'',
+  return{battle:S.battle,say:S.say&&ids.has(S.say.u)?S.say:null,show:S.show&&S.pics[S.show.t]?{t:S.show.t,n:S.show.n,img:S.pics[S.show.t]}:null,maps,units,aoe:S.aoe&&open.has(S.aoe.map)?S.aoe:null,cur:ids.has(S.cur)?S.cur:null,round:S.round,who:'',
     log:S.log.filter(l=>!l.mapId||open.has(l.mapId)),
     last:last&&ids.has(last.pid)?{pid:last.pid,items:last.items,paid:last.paid}:null};
 }
@@ -3513,7 +3542,7 @@ function sendState(c){
   if(!c.hero)return c.send({t:'lobby',heroes:heroList()}); // ещё выбирает героя — обновляем список
   const v=viewFor(),imgs={};
   const ref=src=>{if(!src)return src;let id=imgIds.get(src);if(!id){id='@'+uid();imgIds.set(src,id)}if(!c.sent.has(id)){c.sent.add(id);imgs[id]=src}return id};
-  v.maps.forEach(m=>m.map=ref(m.map));v.units.forEach(u=>u.img=ref(u.img));
+  v.maps.forEach(m=>m.map=ref(m.map));v.units.forEach(u=>u.img=ref(u.img));if(v.show)v.show.img=ref(v.show.img);
   c.send({t:'state',state:v,imgs,hero:c.hero,know:knowFor((byId(c.hero)||{}).name)}); // улики и реплики только этого героя
 }
 function broadcast(){if(holding()){holdDirty.bc=true;return}clients.forEach(sendState)}
@@ -3673,7 +3702,7 @@ function onState(d){
   dragging=false;
   Object.assign(pimgs,d.imgs);
   const v=d.state;
-  v.maps.forEach(m=>{if(m.map)m.map=pimgs[m.map]});v.units.forEach(u=>{if(u.img)u.img=pimgs[u.img]});
+  v.maps.forEach(m=>{if(m.map)m.map=pimgs[m.map]});v.units.forEach(u=>{if(u.img)u.img=pimgs[u.img]});if(v.show&&v.show.img)v.show.img=pimgs[v.show.img];
   const top=S.log.find(l=>l.id),w=$('#wrap'),sx=w.scrollLeft,sy=w.scrollTop,shown=S.mapId;
   me=d.hero;$('#lobby').hidden=true;
   const mine=v.units.find(u=>u.id===me);
@@ -3681,7 +3710,7 @@ function onState(d){
   if(mine&&mine.onMap&&mine.mapId!==myMap){myMap=mine.mapId;viewMap=mine.mapId}
   const s=clean(v);s.maps=s.maps.length?s.maps:blank().maps;
   if(!s.maps.some(m=>m.id===viewMap))viewMap=s.maps[0].id;
-  S=s;last=v.last;showMap();know=d.know&&typeof d.know==='object'?{clues:cleanClues(d.know.clues),msgs:cleanMsgs(d.know.msgs)}:{clues:[],msgs:[]};renderKnow();
+  S=s;last=v.last;showMap();renderPic();know=d.know&&typeof d.know==='object'?{clues:cleanClues(d.know.clues),msgs:cleanMsgs(d.know.msgs)}:{clues:[],msgs:[]};renderKnow();
   if(shown===S.mapId){w.scrollLeft=sx;w.scrollTop=sy}
   else if(mine&&here(byId(me))){w.scrollLeft=byId(me).x*S.zoom-w.clientWidth/2;w.scrollTop=byId(me).y*S.zoom-w.clientHeight/2}
   const e=S.log.find(l=>l.id);
