@@ -319,7 +319,7 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
   <h1>🐔 Стол ДнД</h1>
   <button data-tab="map" class="on gm">Карта</button>
   <button data-tab="heroes" class="gm">Участники</button>
-  <button data-tab="master" class="gm">Мастер</button>
+  <button data-tab="master" class="gm">Мастер<span id="mbadge"></span></button>
   <span class="sp"></span>
   <span id="warn"></span>
   <span id="mem" class="gm" title=""></span>
@@ -407,7 +407,7 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
         <div><h2>Заметки</h2><textarea id="notes" placeholder="Заметки, секреты, кто что сказал, что будет дальше..."></textarea></div>
         <div><h2>История</h2><textarea id="story" placeholder="Текст истории: сцены, развилки, что читать игрокам..."></textarea></div>
       </div>
-      <details id="knpanel"><summary>🔎 Улики (<span id="kncount">0</span>) и 💬 секретные реплики</summary><div class="kncol"><small>Жёлтая кнопка с именем: герой эту улику видит. Игрок находит её на главном экране слева сверху.</small><button id="knadd">+ Улика</button><div id="knbox"></div></div></details>
+      <details id="knpanel"><summary>🔎 Улики (<span id="kncount">0</span>) и 💬 секретные реплики<b id="knin" style="color:#ffb347"></b></summary><div class="kncol"><small>Жёлтая кнопка с именем: герой эту улику видит. Игрок находит её на главном экране слева сверху.</small><button id="knadd">+ Улика</button><div id="knbox"></div></div></details>
       <details id="itpanel"><summary>🎁 Предметы сюжета (<span id="itcount">0</span>)</summary><div id="itcol"><small>Выбери героя и нажми «Дать»: предмет попадёт в его инвентарь (или в слот реликвии, если стоит галочка «Реликвия»).</small><div id="items"></div><button id="itadd">+ Предмет</button></div></details>
     </div>
   </div>
@@ -461,6 +461,7 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
   <label id="itql">Сколько штук <input id="itq" type="number" min="1" max="99" value="1" style="width:80px"></label>
   <label>Описание <textarea id="itd" maxlength="500" style="width:100%"></textarea></label>
   <div class="row" style="margin:0"><button id="itok" class="on">Сохранить</button><button id="itno">Отмена</button></div></div></div>
+<div id="tomdl" class="mdl" hidden><div><b>✉ Написать ведущему</b><small>Увидит только ведущий. Другие игроки ничего не узнают</small><textarea id="tomd" maxlength="500" placeholder="Например: «Я тихо прячу монету в сапог»"></textarea><div class="row" style="margin:0"><button id="took" class="on">Отправить</button><button id="tono">Отмена</button></div></div></div>
 <div id="whdlg" class="mdl" hidden><div><b id="whn"></b><textarea id="whd" maxlength="1500" placeholder="Увидит только этот игрок"></textarea><div class="row" style="margin:0"><button id="whok" class="on">Отправить</button><button id="whno">Отмена</button></div></div></div>
 <div id="rdv" hidden><div class="rh"><b id="rdt"></b><span id="rdn"></span><button id="rdx">✕ Закрыть</button></div><div class="rb"><div class="rin" id="rdb"></div></div><div class="rf"><button id="rdp">◀ Назад</button><button id="rdf" class="on">Дальше ▶</button></div></div>
 <div id="whpop" class="mdl" hidden><div><b>🤫 Это видишь только ты</b><p id="whtxt"></p><button id="whgot" class="on">Прочитал</button></div></div>
@@ -848,7 +849,7 @@ function clean(d){
 // Улики: {id, t название, x текст, to имена героев, кто её видит}. Секретные реплики: {id, to имя героя, x текст, r прочитал}
 const RENAME={"Гастон Золотистый":"Глистон Золотистый","Брундюк Каменный Лоб":"Брундюк Каменный Хуй"},reName=n=>RENAME[n]||n; // герои переименованы 2026-12-21: старые сохранения
 const cleanClues=a=>(Array.isArray(a)?a:[]).filter(c=>c&&typeof c==='object').slice(0,100).map(c=>({id:String(c.id||uid()).slice(0,12),t:String(c.t||'Улика').slice(0,80),x:String(c.x||'').slice(0,1200),to:(Array.isArray(c.to)?c.to:[]).map(n=>reName(String(n)).slice(0,60)).slice(0,20)}));
-const cleanMsgs=a=>(Array.isArray(a)?a:[]).filter(m=>m&&typeof m==='object'&&m.to&&m.x).slice(0,100).map(m=>({id:String(m.id||uid()).slice(0,12),to:reName(String(m.to)).slice(0,60),x:String(m.x).slice(0,1500),r:!!m.r}));
+const cleanMsgs=a=>(Array.isArray(a)?a:[]).filter(m=>m&&typeof m==='object'&&m.to&&m.x).slice(0,100).map(m=>({id:String(m.id||uid()).slice(0,12),to:reName(String(m.to)).slice(0,60),x:String(m.x).slice(0,1500),r:!!m.r,fr:!!m.fr}));
 // Где участник стоял на каждой локации (чтобы вернуть на то же место)
 function cleanPos(p){const o={};if(p&&typeof p==='object')Object.keys(p).slice(0,40).forEach(k=>{const v=p[k];if(Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))o[String(k).slice(0,40)]=[v[0],v[1]]});return o}
 const rememberPos=u=>{if(u.onMap&&u.mapId){u.pos=u.pos||{};u.pos[u.mapId]=[Math.round(u.x),Math.round(u.y)]}};
@@ -2904,7 +2905,7 @@ const stem=n=>short(n).toLowerCase().slice(0,5);
 function whoFor(t){t=String(t).toLowerCase();const hs=heroNames();let h=hs.filter(n=>t.includes(stem(n)));
   if(!h.length&&/съел/.test(t))h=S.units.filter(u=>u.kind==='hero'&&u.ab.some(b=>FLAWS[b.name]&&b.name!=='Куриный Переполох')).map(u=>u.name);return h.length?h:hs}
 function sendRow(x,to){const i=mAct.push({k:'💬',n:'',x})-1;if(!to.length)return '<div class="kn"><small>героев на столе нет</small></div>';
-  return '<div class="kn">'+to.map(h=>{const s=S.msgs.find(m=>m.to===h&&m.x===x),n=esc(short(h));return `<button data-mw="${i}|${esc(h)}" class="${s?'on':''}">${s?'✓ '+n+(s.r?': прочитал':': отправлено')+', ещё раз':'💬 Отправить лично: '+n}</button>`}).join('')+'</div>'}
+  return '<div class="kn">'+to.map(h=>{const s=S.msgs.find(m=>!m.fr&&m.to===h&&m.x===x),n=esc(short(h));return `<button data-mw="${i}|${esc(h)}" class="${s?'on':''}">${s?'✓ '+n+(s.r?': прочитал':': отправлено')+', ещё раз':'💬 Отправить лично: '+n}</button>`}).join('')+'</div>'}
 const blkTxt=L=>L.filter(l=>!/^(🤫|🎲|🔀|🎁|⚔|🎯|🔎)/u.test(l)).map(l=>l.replace(/^(🗣|🤫|🎲|🔀|🎁|⚔️?|🎯|💬|🔎)\s*/u,'').replace(/\*\*/g,'')).filter(Boolean).join('\n');
 const isPriv=t=>/личн|только (ему|ей)\b/i.test(t);
 function mLine(l){
@@ -3444,7 +3445,7 @@ const mapOf=id=>id===S.mapId?S:S.maps.find(m=>m.id===id);
 const heroList=()=>S.units.filter(u=>u.kind==='hero').map(u=>({id:u.id,name:u.name,taken:[...clients].some(c=>c.hero===u.id)}));
 
 // Улики и секретные реплики одного героя. Чужие на компьютер игрока не уходят вообще
-const knowFor=n=>({clues:S.clues.filter(c=>c.to.includes(n)).map(c=>({id:c.id,t:c.t,x:c.x})),msgs:S.msgs.filter(m=>m.to===n).map(m=>({id:m.id,to:n,x:m.x}))});
+const knowFor=n=>({clues:S.clues.filter(c=>c.to.includes(n)).map(c=>({id:c.id,t:c.t,x:c.x})),msgs:S.msgs.filter(m=>m.to===n).map(m=>({id:m.id,to:n,x:m.x,r:m.fr?m.r:false,fr:m.fr}))});
 const heroNames=()=>S.units.filter(u=>u.kind==='hero').map(u=>u.name),short=n=>String(n).split(' ')[0];
 function whisper(n,x){x=String(x||'').trim();if(!n||!x)return false;S.msgs.unshift({id:uid(),to:n,x:x.slice(0,1500),r:false});S.msgs=S.msgs.slice(0,100);save();renderKnowGM();return true}
 // Открыть или закрыть улику: names = кому, tog = переключить
@@ -3454,11 +3455,12 @@ const knClick=(c,v)=>{const hs=heroNames();if(v==='*'){if(hs.every(n=>c.to.inclu
 // Панель ведущего во вкладке «Мастер»
 function renderKnowGM(){
   if(isPlayer)return;const box=$('#knbox');if(!box)return;$('#kncount').textContent=S.clues.length;
+  const inN=S.msgs.filter(m=>m.fr&&!m.r).length;$('#mbadge').textContent=inN?' 📩'+inN:'';$('#knin').textContent=inN?` · 📩 новых от игроков: ${inN}`:'';if(inN)$('#knpanel').open=true;
   if(!mEdit)renderMaster();
   if(box.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
   const hs=heroNames();
   box.innerHTML=`<div class="itrow"><b>💬 Секретная реплика</b><div class="f">Кому <select id="whto">${opts(hs.map(n=>[n,n]),$('#whto')?$('#whto').value:'')}</select><button data-kw>Отправить только ему</button></div><textarea id="whtx" placeholder="Увидит только этот игрок. Остальным ничего не придёт"></textarea>
-    ${S.msgs.slice(0,15).map(m=>`<div class="f"><small>${m.r?'✓ прочитал':'… не прочитал'} · <b>${esc(short(m.to))}</b>: ${esc(m.x.length>90?m.x.slice(0,90)+'…':m.x)}</small><button data-kmd="${esc(m.id)}" title="Удалить, у игрока тоже пропадёт">✕</button></div>`).join('')}</div>`
+    ${S.msgs.slice(0,15).map(m=>m.fr?`<div class="f"><small style="${m.r?'':'color:#ffb347'}">📩 <b>${esc(short(m.to))}</b> пишет тебе: ${esc(m.x)}</small><button data-kre="${esc(m.id)}" title="Ответить лично этому игроку">${m.r?'Ответить':'✓ Прочитал, ответить'}</button><button data-kmd="${esc(m.id)}" title="Удалить, у игрока тоже пропадёт">✕</button></div>`:`<div class="f"><small>${m.r?'✓ прочитал':'… не прочитал'} · <b>${esc(short(m.to))}</b>: ${esc(m.x.length>90?m.x.slice(0,90)+'…':m.x)}</small><button data-kmd="${esc(m.id)}" title="Удалить, у игрока тоже пропадёт">✕</button></div>`).join('')}</div>`
     +S.clues.map(c=>`<div class="itrow" data-c="${esc(c.id)}"><div class="f"><input data-ct value="${esc(c.t)}" style="flex:1;min-width:0;font-weight:bold"><button data-cd title="Удалить улику">✕</button></div><textarea data-cx placeholder="Что увидит игрок">${esc(c.x)}</textarea><div class="f kn">${clueBtns(c,c.id)}</div></div>`).join('');
 }
 function knInit(){
@@ -3468,6 +3470,7 @@ function knInit(){
     if(b.dataset.kn&&c)return knClick(c,b.dataset.kn.split('|')[1]);
     if(b.dataset.cd!=null&&c){if(confirm(`Удалить улику «${c.t}»? У игроков тоже пропадёт.`)){S.clues=S.clues.filter(x=>x!==c);save();renderKnowGM()}return}
     if(b.dataset.kmd){S.msgs=S.msgs.filter(m=>m.id!==b.dataset.kmd);save();return renderKnowGM()}
+    if(b.dataset.kre){const m=S.msgs.find(x=>x.id===b.dataset.kre);if(!m)return;m.r=true;save();renderKnowGM();$('#whto').value=m.to;return $('#whtx').focus()}
     if(b.dataset.kw!=null){const x=$('#whtx').value;if(!x.trim())return $('#whtx').focus();$('#whtx').value='';whisper($('#whto').value,x)}});
   document.querySelector('[data-tab=master]').addEventListener('click',renderKnowGM); // свежий список героев
   $('#knadd').onclick=()=>{S.clues.unshift({id:uid(),t:'Новая улика',x:'',to:[]});save();renderKnowGM()};
@@ -3479,16 +3482,19 @@ function whisperDlg(n){$('#whdlg').dataset.n=n;$('#whn').textContent=`Тольк
 let know={clues:[],msgs:[]},knSig='';
 const seenGet=()=>{try{return JSON.parse(localStorage.getItem('dnd-seen'))||[]}catch(e){return[]}},seenAdd=ids=>{try{localStorage.setItem('dnd-seen',JSON.stringify([...new Set([...seenGet(),...ids])].slice(-400)))}catch(e){}};
 function renderKnow(){
-  const box=$('#know'),seen=seenGet(),nw=know.clues.filter(c=>!seen.includes(c.id)),un=know.msgs.filter(m=>!seen.includes(m.id)),sig=JSON.stringify([know,nw.length,un.length]);
-  box.hidden=!know.clues.length&&!know.msgs.length;
+  const box=$('#know'),seen=seenGet(),nw=know.clues.filter(c=>!seen.includes(c.id)),un=know.msgs.filter(m=>!m.fr&&!seen.includes(m.id)),sig=JSON.stringify([know,nw.length,un.length]);
+  box.hidden=false;
   const w=$('#whpop'),m=un[un.length-1];if(m){$('#whtxt').textContent=m.x;w.dataset.id=m.id;w.hidden=false}else w.hidden=true;
   if(sig===knSig)return;knSig=sig;
-  const it=(x,h)=>`<details class="ki" data-kid="${esc(x.id)}"><summary>${h}${seen.includes(x.id)?'':' <i>новое</i>'}</summary><p>${esc(x.x)}</p></details>`,op=[...box.querySelectorAll('.ki[open]')].map(d=>d.dataset.kid);
+  const it=(x,h)=>`<details class="ki" data-kid="${esc(x.id)}"><summary>${h}${seen.includes(x.id)||x.fr?'':' <i>новое</i>'}</summary><p>${esc(x.x)}</p></details>`,op=[...box.querySelectorAll('.ki[open]')].map(d=>d.dataset.kid);
   $('#knn').textContent=know.clues.length+know.msgs.length;box.classList.toggle('new',nw.length>0);
-  $('#knl').innerHTML=know.clues.map(c=>it(c,'🔎 '+esc(c.t))).join('')+(know.msgs.length?`<div class="cap">💬 Секретное, только тебе</div>${know.msgs.map(m=>it(m,esc(m.x.slice(0,40))+(m.x.length>40?'…':''))).join('')}`:'');
+  $('#knl').innerHTML='<button id="tobtn" style="margin:6px">✉ Написать ведущему</button>'+know.clues.map(c=>it(c,'🔎 '+esc(c.t))).join('')+(know.msgs.length?`<div class="cap">💬 Секретное, только тебе</div>${know.msgs.map(m=>it(m,(m.fr?(m.r?'✓ ':'')+'Ты → ведущему: ':'')+esc(m.x.slice(0,40))+(m.x.length>40?'…':''))).join('')}`:'');
   op.forEach(id=>{const d=box.querySelector(`.ki[data-kid="${CSS.escape(id)}"]`);if(d)d.open=true});
 }
 $('#know').addEventListener('toggle',e=>{const d=e.target;if(d.open&&d.dataset.kid&&know.clues.some(c=>c.id===d.dataset.kid)&&!seenGet().includes(d.dataset.kid)){seenAdd([d.dataset.kid]);renderKnow()}},true);
+$('#know').addEventListener('click',e=>{if(e.target.id!=='tobtn')return;$('#tomd').value='';$('#tomdl').hidden=false;$('#tomd').focus()});
+$('#tono').onclick=()=>{$('#tomdl').hidden=true};
+$('#took').onclick=()=>{const x=$('#tomd').value.trim();if(!x)return $('#tomd').focus();if(!conn||!conn.open){netText('⚠ Нет связи с ведущим');return}send({c:'tell',x:x.slice(0,500)});$('#tomdl').hidden=true;netText('✉ Отправлено ведущему')};
 $('#whgot').onclick=()=>{const id=$('#whpop').dataset.id;seenAdd([id]);send({c:'seen',ids:[id]});renderKnow()};
 
 // То, что можно видеть игрокам: без заметок мастера, скрытых локаций и запасных врагов
@@ -3554,7 +3560,8 @@ function command(c,d){
     const i=Math.round(num(d.i));if(i<0||i>=last.items.length)return;
     withMode('norm',()=>reroll(i,true));return;
   }
-  if(d.c==='seen'){const ids=(Array.isArray(d.ids)?d.ids:[]).slice(0,100).map(String);let n=0;S.msgs.forEach(m=>{if(m.to===u.name&&!m.r&&ids.includes(m.id)){m.r=true;n++}});if(n){save();renderKnowGM()}return}
+  if(d.c==='tell'){const x=String(d.x||'').trim().slice(0,500);if(!x)return;const now=Date.now();if(now-(c.tellT||0)<2000)return deny('Не так быстро, подожди пару секунд');c.tellT=now;S.msgs.unshift({id:uid(),to:u.name,x,r:false,fr:true});S.msgs=S.msgs.slice(0,100);save();renderKnowGM();hudMsg(`📩 ${short(u.name)} пишет тебе лично (вкладка «Мастер»)`);return}
+  if(d.c==='seen'){const ids=(Array.isArray(d.ids)?d.ids:[]).slice(0,100).map(String);let n=0;S.msgs.forEach(m=>{if(!m.fr&&m.to===u.name&&!m.r&&ids.includes(m.id)){m.r=true;n++}});if(n){save();renderKnowGM()}return}
   if(d.c==='act'&&(d.type==='eat'||d.type==='pass')){const i=Math.round(num(d.i,-1));if(!u.inv[i]||u.inv[i].name!==d.n)return deny('Такого предмета уже нет');const er=d.type==='eat'?eatItem(u,i):passItem(u,i,byId(String(d.to||'')));return er?deny(er):undefined}
   if(d.c==='act'&&d.type==='passcoin'){const er=passCoin(u,byId(String(d.to||'')));return er?deny(er):undefined}
   if(d.c==='act'&&d.type==='item'){const i=d.i==='r'?'r':Math.round(num(d.i,-1));if(i==='r'?!u.relic:!(i>=0&&i<u.inv.length))return deny('Такого предмета нет');return useItem(u,i)} // предмет не бросок: ждать «Принять» не нужно
