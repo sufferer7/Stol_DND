@@ -472,6 +472,7 @@ const KINDS={hero:['Герой','#4caf50'],npc:['НПС','#4aa3ff'],minion:['М�
 const DEF={hero:[25,14],npc:[10,10],minion:[1,12],normal:[12,13],elite:[35,15],boss:[90,17]};
 // НПС: пока ведущий не нажал «В бой», хиты и КД никто на столе не видит (только имя над фишкой)
 const masked=u=>u.kind==='npc'&&!u.showStats;
+const usz=u=>u.kind==='boss'||u.big?2:1; // размер фишки в клетках: босс или big — 2×2
 let seeHidden=true; // ведущий видит скрытых; на показе экрана галочку можно снять
 const KEY='dnd-stol-v1';
 // Игрок открывает стол по ссылке ?room=КОД: свои данные не читает и не пишет
@@ -548,14 +549,14 @@ function addFx(t,k,o){
 function tickFx(own,at){S.units.forEach(u=>{const gone=u.fx.filter(e=>e.own===own&&e.at===at&&e.left>0&&--e.left===0);
   if(gone.length){u.fx=u.fx.filter(e=>!gone.includes(e));logMsg(`✔ ${u.name}: ${gone.map(e=>e.k==='prone'?'встал на ноги':`«${EF[e.k][1]}» прошло`).join(', ')}`)}})}
 const side=u=>u.kind==='hero'?'h':masked(u)?'n':'m'; // герои, мирные НПС, враги
-const near=(a,b,ft)=>{const g=(mapOf(a.mapId)||S).grid,z=u=>g*(u.kind==='boss'?2:1),A=[a.x+z(a)/2,a.y+z(a)/2],B=[b.x+z(b)/2,b.y+z(b)/2];
+const near=(a,b,ft)=>{const g=(mapOf(a.mapId)||S).grid,z=u=>g*usz(u),A=[a.x+z(a)/2,a.y+z(a)/2],B=[b.x+z(b)/2,b.y+z(b)/2];
   return a.onMap&&b.onMap&&a.mapId===b.mapId&&Math.max(Math.abs(A[0]-B[0]),Math.abs(A[1]-B[1]))-(z(a)+z(b))/2<=(ft/5-.45)*g};
 const near5=(a,b)=>!a.onMap||!b.onMap||near(a,b,5);
 const inRng=(u,a,o)=>!a.rng||!u.onMap||!o.onMap||near(u,o,a.rng);
 // Подлететь: встать на ближайшую к себе свободную клетку рядом с целью
 function dashTo(u,t){
   if(!u.onMap||!t.onMap||u.mapId!==t.mapId||near(u,t,5))return;
-  const m=mapOf(u.mapId)||S,g=m.grid,z=v=>g*(v.kind==='boss'?2:1),n=z(t)/g,W=Math.max(m.cols*g,m.map?m.mapX+m.mapW:0),H=Math.max(m.rows*g,m.map?m.mapY+m.mapH:0);let best=null;
+  const m=mapOf(u.mapId)||S,g=m.grid,z=v=>g*usz(v),n=z(t)/g,W=Math.max(m.cols*g,m.map?m.mapX+m.mapW:0),H=Math.max(m.rows*g,m.map?m.mapY+m.mapH:0);let best=null;
   for(let i=-1;i<=n;i++)for(let j=-1;j<=n;j++){if(i>=0&&i<n&&j>=0&&j<n)continue;const x=t.x+i*g,y=t.y+j*g;if(x<0||y<0||x+g>W||y+g>H)continue;
     if(S.units.some(o=>o!==u&&o.onMap&&o.mapId===u.mapId&&!o.hidden&&o.hp>0&&x<o.x+z(o)-2&&o.x<x+g-2&&y<o.y+z(o)-2&&o.y<y+g-2))continue;
     const d=Math.hypot(x-u.x,y-u.y);if(!best||d<best[0])best=[d,x,y]}
@@ -633,7 +634,7 @@ function applyEff(u,t,k,o){
 }
 function pushOff(u,t,cells){ // по клетке за раз, стоп у края и у чужой фишки
   const m=mapOf(t.mapId);if(!m||!u.onMap||!t.onMap)return 0;
-  const g=m.grid,z=v=>g*(v.kind==='boss'?2:1),dx=t.x+z(t)/2-u.x-z(u)/2,dy=t.y+z(t)/2-u.y-z(u)/2,L=Math.hypot(dx,dy)||1,sx=Math.abs(dx/L)>.38?Math.sign(dx):0,sy=Math.abs(dy/L)>.38?Math.sign(dy):0;
+  const g=m.grid,z=v=>g*usz(v),dx=t.x+z(t)/2-u.x-z(u)/2,dy=t.y+z(t)/2-u.y-z(u)/2,L=Math.hypot(dx,dy)||1,sx=Math.abs(dx/L)>.38?Math.sign(dx):0,sy=Math.abs(dy/L)>.38?Math.sign(dy):0;
   const W=Math.max(m.cols*g,m.map?m.mapX+m.mapW:0),H=Math.max(m.rows*g,m.map?m.mapY+m.mapH:0);let n=0;
   for(;n<cells;n++){const x=t.x+sx*g,y=t.y+sy*g;if(x<0||y<0||x+z(t)>W||y+z(t)>H)break;
     if(S.units.some(o=>o!==t&&o.onMap&&o.mapId===t.mapId&&!o.hidden&&o.hp>0&&x<o.x+z(o)-2&&o.x<x+z(t)-2&&y<o.y+z(o)-2&&o.y<y+z(t)-2))break;t.x=x;t.y=y}
@@ -652,7 +653,7 @@ const canTarget=(u,a,o)=>o===u||(o.onMap&&o.mapId===(u.onMap?u.mapId:S.mapId)&&!
 const SHP={cone:'конус',cube:'куб',aura:'область вокруг себя'}; // aura = «эмоция» 2024: во все стороны от героя, сам герой не задет
 const isArea=a=>a.type==='save'&&!!(a.area||a.shape);
 const shapeOf=a=>{const m=/^(cone|cube|aura):(\d{1,3})$/.exec(a.shape||'');return m?{k:m[1],ft:+m[2]}:null};
-const tokSz=u=>S.grid*(u.kind==='boss'?2:1);
+const tokSz=u=>S.grid*usz(u);
 const tokC=u=>[u.x+tokSz(u)/2,u.y+tokSz(u)/2];
 // Мастерство героев по названию оружия, если в карточке его не задали (catalog/gear.md)
 const DEFMAST={'Секира':'cleave','Одноручный топор':'vex','Длинный меч':'sap','Метательное копьё':'sap','Булава':'sap','Короткий лук':'vex','Рапира':'vex','Короткий меч':'vex'};
@@ -692,7 +693,7 @@ function inPoly(p,P){
   }
   return !(pos&&neg);
 }
-const unitCells=u=>{const n=u.kind==='boss'?2:1,g=S.grid,o=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++)o.push([u.x+(i+.5)*g,u.y+(j+.5)*g]);return o};
+const unitCells=u=>{const n=usz(u),g=S.grid,o=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++)o.push([u.x+(i+.5)*g,u.y+(j+.5)*g]);return o};
 const inShape=(u,sh)=>{const P=shapePts(sh);return unitCells(u).some(c=>inPoly(c,P))};
 const insideIds=(u,sh)=>S.units.filter(o=>o!==u&&here(o)&&!o.hidden&&o.hp>0&&inShape(o,sh)).map(o=>o.id);
 const cleanAoe=a=>a&&typeof a==='object'&&['cone','cube','aura'].includes(a.k)&&[a.ft,a.x,a.y,a.h,a.ang].every(Number.isFinite)&&a.ft>0&&a.ft<=120
@@ -857,7 +858,7 @@ function normUnit(u){
   const n={id:String(u.id||uid()),name:String(u.name||'?'),kind:KINDS[u.kind]?u.kind:'normal',player:String(u.player||''),
     hp:num(u.hp),maxHp:num(u.maxHp,1),ac:num(u.ac,10),init:num(u.init),initRoll:u.initRoll==null?null:num(u.initRoll),
     hidden:u.kind!=='hero'&&!!u.hidden,showStats:u.showStats==null?u.kind!=='npc':!!u.showStats,
-    img:typeof u.img==='string'&&IMG_RE.test(u.img)?u.img:null,onMap:!!u.onMap,mapId:String(u.mapId||''),x:num(u.x),y:num(u.y),pos:cleanPos(u.pos),...fill(u)};
+    img:typeof u.img==='string'&&IMG_RE.test(u.img)?u.img:null,onMap:!!u.onMap,mapId:String(u.mapId||''),x:num(u.x),y:num(u.y),pos:cleanPos(u.pos),big:!!u.big,...fill(u)};
   n.name=reName(n.name);derive(n);if(UPR)upgrade(n);return n;
 }
 let UPR=false; // станет true, когда загружены таблицы героев и врагов (см. upgrade)
@@ -959,7 +960,7 @@ function renderBoard(){
     if(S.spawn){const f=document.createElement('div');f.className='spawnflag';f.textContent='📍';f.title='Точка появления героев (видишь только ты)';Object.assign(f.style,{left:S.spawn[0]+'px',top:S.spawn[1]+'px',width:S.grid+'px',height:S.grid+'px'});b.append(f)}
   }
   S.units.filter(u=>here(u)&&(!u.hidden||seeHidden)).forEach(u=>{
-    const t=document.createElement('div'),sz=S.grid*(u.kind==='boss'?2:1);
+    const t=document.createElement('div'),sz=S.grid*usz(u);
     t.className='token'+(u.id===S.cur?' cur':'')+(u.hp<=0?' down':'')+(u.hidden?' ghost':'');t.dataset.id=u.id;
     Object.assign(t.style,{left:u.x+'px',top:u.y+'px',width:sz+'px',height:sz+'px',borderColor:KINDS[u.kind][1],fontSize:sz*.38+'px',backgroundImage:u.img?`url("${u.img}")`:'none'});
     if(!u.img)t.append(u.icon||initials(u.name));
@@ -1011,7 +1012,7 @@ function drag(t,u){
 function place(u,id=S.mapId){
   const w=$('#wrap'),m=id===S.mapId?{grid:S.grid,zoom:S.zoom,sx:w.scrollLeft,sy:w.scrollTop,spawn:S.spawn}:S.maps.find(x=>x.id===id),g=m.grid;
   u.mapId=id;
-  const sz=v=>g*(v.kind==='boss'?2:1),s=sz(u);
+  const sz=v=>g*usz(v),s=sz(u);
   const free=(x,y)=>x>=0&&y>=0&&!S.units.some(o=>o.onMap&&o.mapId===id&&o!==u&&x<o.x+sz(o)&&o.x<x+s&&y<o.y+sz(o)&&o.y<y+s);
   // свободная клетка ближе всего к точке: кольцами вокруг неё
   const around=(cx,cy)=>{for(let r=0;r<=14;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=cx+dx*g,y=cy+dy*g;if(free(x,y)){u.x=x;u.y=y;return true}}return false};
@@ -2086,7 +2087,7 @@ function newMonster(p){
 }
 // Поставить рядом с u свободную клетку (враг зовёт подмогу)
 function placeNear(n,u){
-  const m=u.mapId===S.mapId?S:S.maps.find(x=>x.id===u.mapId)||S,g=m.grid||50,sz=v=>g*(v.kind==='boss'?2:1),s=sz(n);
+  const m=u.mapId===S.mapId?S:S.maps.find(x=>x.id===u.mapId)||S,g=m.grid||50,sz=v=>g*usz(v),s=sz(n);
   n.mapId=u.mapId;n.onMap=true;
   const bw=Math.max(m.cols*g,m.map?m.mapX+m.mapW:0),bh=Math.max(m.rows*g,m.map?m.mapY+m.mapH:0);
   for(let r=1;r<=5;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
