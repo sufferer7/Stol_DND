@@ -166,6 +166,7 @@ details.sub.done .rdone{color:#7fd17f;border-color:#3f6b3f}
 .token.aoein{outline:4px solid #ff9100;outline-offset:2px}
 .tg{flex-wrap:wrap;gap:4px 12px}
 #lines{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:var(--lw,3px)}
+#lines text{stroke:#000;stroke-width:4px;paint-order:stroke;font-weight:bold;font-family:Arial,sans-serif;dominant-baseline:middle}
 .drawing #wrap{cursor:crosshair;touch-action:none}
 .drawing .token{pointer-events:none}
 #drawleg{font-size:12px;color:#bbb}
@@ -360,7 +361,7 @@ body.player #hudtog,body.player .mode,body.player #modbox{display:none}
         <label class="gm">Клетка <input type="number" id="gridsz" min="10" max="300"> px</label>
         <label class="gm" title="Размер поля в клетках: ширина × высота">Поле <input type="number" id="cols" min="10" max="300"> × <input type="number" id="rows" min="10" max="300"></label>
         <button id="zout">−</button><span id="zoomv" title="Масштаб: колёсико мыши. Двигать поле: тащить за пустое место"></span><button id="zin">+</button><button id="zfit" title="Подогнать масштаб, чтобы вся карта влезла в окно">Вписать</button>
-        <button id="drawtog" title="Включи и рисуй линии на карте своим цветом. Фишки в это время не двигаются">✏ Рисовать</button><span id="mycol"></span>
+        <button id="drawtog" title="Включи и рисуй линии на карте своим цветом. Фишки в это время не двигаются">✏ Рисовать</button><span id="mycol"></span><select id="gmcol" class="gm" title="Цвет ведущего: линии и надписи" style="width:44px;font-weight:bold"></select><button id="texttog" class="gm" title="Включи и кликни по карте: появится надпись твоим цветом, её видят все. Клик по своей надписи: изменить или стереть (сотри текст)">🔤 Текст</button>
         <button id="mylines" title="Стереть только свои линии на этой локации">Стереть мои</button>
         <button id="alllines" class="gm" title="Стереть все линии на этой локации">Стереть все линии</button>
         <span id="drawleg"></span>
@@ -820,7 +821,8 @@ function cleanPts(p){
 }
 const cleanLines=a=>(Array.isArray(a)?a:[]).slice(0,MAXLINES).map(l=>{
   const pts=l&&typeof l==='object'?cleanPts(l.pts):null;
-  return pts&&/^#[0-9a-f]{6}$/i.test(l.col)?{id:String(l.id||uid()).slice(0,12),by:String(l.by||'').slice(0,12),col:l.col,pts}:null}).filter(Boolean);
+  if(!pts||!/^#[0-9a-f]{6}$/i.test(l.col))return null;const o={id:String(l.id||uid()).slice(0,12),by:String(l.by||'').slice(0,12),col:l.col,pts};
+  if(typeof l.t==='string'&&l.t.trim())o.t=l.t.trim().slice(0,80);return o}).filter(Boolean);
 const here=u=>u.onMap&&u.mapId===S.mapId,away=u=>u.onMap&&u.mapId!==S.mapId;
 function cleanMap(s){
   s.map=typeof s.map==='string'&&(IMG_RE.test(s.map)||MAP_RE.test(s.map))?s.map:null;
@@ -897,13 +899,16 @@ function applyZoom(){
   $('#aoe').setAttribute('width',w);$('#aoe').setAttribute('height',h);renderAoe();
 }
 // ---------- Рисование линий ----------
-const PAL=['#ff5252','#40c4ff','#69f0ae','#ffd740','#e040fb','#ff9100','#18ffff','#b2ff59'],GMCOL='#ffffff';
+const PAL=['#ff5252','#40c4ff','#69f0ae','#ffd740','#e040fb','#ff9100','#18ffff','#b2ff59'];
+const GMPAL=[['#ffffff','белый'],['#ff5252','красный'],['#ffd740','жёлтый'],['#69f0ae','зелёный'],['#40c4ff','голубой'],['#e040fb','фиолетовый'],['#ff9100','оранжевый'],['#000000','чёрный']];
+let GMCOL=(()=>{try{const c=localStorage.getItem('dnd-gmcol');return GMPAL.some(p=>p[0]===c)?c:'#ffffff'}catch(e){return'#ffffff'}})();
 const heroCol=id=>PAL[Math.max(0,S.units.filter(u=>u.kind==='hero').findIndex(u=>u.id===id))%PAL.length];
 const myCol=()=>isPlayer?heroCol(me):GMCOL;
-let drawOn=false;
+let drawOn=false,textOn=false;
 function renderLines(){
-  $('#lines').innerHTML=S.lines.map(l=>`<polyline points="${l.pts.map(p=>p.join(',')).join(' ')}" stroke="${l.col}"/>`).join('');
-  $('#mycol').innerHTML=`<span style="color:${myCol()}" title="Твой цвет">●</span>`;
+  const fz=Math.round(S.grid*0.6);
+  $('#lines').innerHTML=S.lines.map(l=>l.t?`<text x="${l.pts[0][0]}" y="${l.pts[0][1]}" fill="${l.col}" font-size="${fz}">${esc(l.t)}</text>`:`<polyline points="${l.pts.map(p=>p.join(',')).join(' ')}" stroke="${l.col}"/>`).join('');
+  $('#mycol').innerHTML=isPlayer?`<span style="color:${myCol()}" title="Твой цвет">●</span>`:'';
   $('#drawleg').innerHTML=`<span style="color:${GMCOL}">●</span> ведущий `+S.units.filter(u=>u.kind==='hero').map(u=>`<span style="color:${heroCol(u.id)}">●</span> ${esc(u.name.split(' ')[0])}`).join(' ');
 }
 function addLine(by,pts,m){
@@ -925,7 +930,15 @@ function stroke(e){
     else if(!addLine('',pts,S))$('#warn').textContent='⚠ Слишком много линий — сотри часть';
   };
 }
-$('#wrap').addEventListener('pointerdown',e=>{if(drawOn&&e.button===0&&(!isPlayer||me))stroke(e)});
+$('#wrap').addEventListener('pointerdown',e=>{if(drawOn&&e.button===0&&(!isPlayer||me)){if(textOn&&!isPlayer)placeText(e);else stroke(e)}});
+function placeText(e){
+  e.preventDefault();const r=$('#board').getBoundingClientRect(),x=Math.round(Math.max(0,Math.min(boardW(),(e.clientX-r.left)/S.zoom))),y=Math.round(Math.max(0,Math.min(boardH(),(e.clientY-r.top)/S.zoom)));
+  const old=S.lines.filter(l=>l.t&&!l.by).find(l=>y>l.pts[0][1]-S.grid*.5&&y<l.pts[0][1]+S.grid*.5&&x>l.pts[0][0]-S.grid*.3&&x<l.pts[0][0]+l.t.length*S.grid*.4);
+  const v=prompt(old?'Изменить надпись (сотри весь текст, чтобы удалить):':'Надпись на карте (её увидят все):',old?old.t:'');if(v==null)return;const s=v.trim().slice(0,80);
+  if(old){if(s)old.t=s;else S.lines=S.lines.filter(l=>l!==old)}
+  else{if(!s)return;if(S.lines.length>=MAXLINES){$('#warn').textContent='⚠ Слишком много линий — сотри часть';return}S.lines.push({id:uid(),by:'',col:GMCOL,pts:[[x,y],[x,y]],t:s})}
+  save();renderLines();
+}
 // Ctrl + левая кнопка мыши — рисовать без включения режима; Ctrl+Z стирает свою последнюю линию (можно много раз подряд)
 $('#wrap').addEventListener('pointerdown',e=>{if(e.ctrlKey&&!drawOn&&!aim&&e.button===0&&(!isPlayer||me)){e.stopPropagation();stroke(e)}},true);
 document.addEventListener('keydown',e=>{
@@ -936,7 +949,11 @@ document.addEventListener('keydown',e=>{
   if(isPlayer){send({c:'undoline',map:viewMap});return}
   for(let i=S.lines.length-1;i>=0;i--)if(S.lines[i].by===''){S.lines.splice(i,1);save();renderLines();break}
 });
-$('#drawtog').onclick=()=>{drawOn=!drawOn;$('#drawtog').classList.toggle('on',drawOn);document.body.classList.toggle('drawing',drawOn)};
+const drawUi=()=>{$('#drawtog').classList.toggle('on',drawOn&&!textOn);$('#texttog').classList.toggle('on',textOn);document.body.classList.toggle('drawing',drawOn)};
+$('#drawtog').onclick=()=>{drawOn=textOn?true:!drawOn;textOn=false;drawUi()};
+$('#texttog').onclick=()=>{textOn=!textOn;drawOn=textOn;drawUi()};
+$('#gmcol').innerHTML=GMPAL.map(([c,n])=>`<option value="${c}" style="color:${c==='#000000'?'#888':c}">● ${n}</option>`).join('');$('#gmcol').value=GMCOL;$('#gmcol').style.color=GMCOL==='#000000'?'#888':GMCOL;
+$('#gmcol').onchange=e=>{GMCOL=e.target.value;e.target.style.color=GMCOL==='#000000'?'#888':GMCOL;try{localStorage.setItem('dnd-gmcol',GMCOL)}catch(er){}renderLines()};
 $('#mylines').onclick=()=>{
   if(isPlayer){if(me)send({c:'erase',map:viewMap});return}
   S.lines=S.lines.filter(l=>l.by!=='');save();renderLines();
