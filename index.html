@@ -1046,10 +1046,10 @@ $('#hgo').onclick=()=>{
   stashMap();heroes.forEach(u=>{rememberPos(u);place(u,id)});heroes.forEach(hensFollow);openMap(id);
 };
 // Куры Брундюка (Дар Ножки): ходят за ним сами, по любой карте
-const HENS=['Пеструшка','Хохлатка'];
+const HENS=['Пеструшка','Хохлатка','Курица-Пантелей']; // ходят за Брундюком (скрытая не ходит)
 function hensFollow(u){
   if(!u||!u.onMap||!/^Брундюк/.test(u.name))return;
-  S.units.filter(h=>HENS.includes(baseName(h.name))&&h.hp>0).forEach(h=>placeNear(h,u));
+  S.units.filter(h=>HENS.includes(baseName(h.name))&&h.hp>0&&!h.hidden).forEach(h=>placeNear(h,u));
 }
 // Две локации с одним названием не бывает — иначе не понять, откуда переносишь
 const nameTaken=(n,self)=>S.maps.some(m=>m!==self&&m.name.toLowerCase()===n.toLowerCase());
