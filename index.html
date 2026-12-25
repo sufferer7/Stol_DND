@@ -167,6 +167,11 @@ details.sub.done .rdone{color:#7fd17f;border-color:#3f6b3f}
 .tg{flex-wrap:wrap;gap:4px 12px}
 #lines{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:var(--lw,3px)}
 #lines text{stroke:#000;stroke-width:4px;paint-order:stroke;font-weight:bold;font-family:Arial,sans-serif;dominant-baseline:middle}
+#lines .pl{filter:drop-shadow(0 2px 2px #000a)}
+#lines .pl .rib{fill:#f3e2b8;stroke:#5a3614;stroke-width:1.6px}
+#lines .pl .tail{fill:#c99a55;stroke:#5a3614;stroke-width:1.4px}
+#lines .pl text{fill:#3a1f0a;stroke:none;font:bold 17px Georgia,"Palatino Linotype",serif;text-anchor:middle}
+#lines .rg{font:bold 30px Georgia,"Palatino Linotype",serif;letter-spacing:7px;text-anchor:middle;stroke:#2a1808;stroke-width:5px;stroke-opacity:.6;fill-opacity:.92}
 .drawing #wrap{cursor:crosshair;touch-action:none}
 .drawing .token{pointer-events:none}
 #drawleg{font-size:12px;color:#bbb}
@@ -805,7 +810,7 @@ function rollDice(expr,crit){
   return{tot,txt:parts.join(' ')||'0',dice}; // dice — выпавшие кости для окошка с кубиками
 }
 
-function blank(){return{map:null,mapW:1600,mapH:1000,cols:100,rows:70,grid:50,showGrid:true,zoom:1,mapX:0,mapY:0,sx:0,sy:0,spawn:null,music:'',battle:'battle',maps:[{id:'m1',name:'Локация 1'}],mapId:'m1',units:[],cur:null,round:1,notes:'',story:'',lines:[],log:[],who:'',sel:'',items:DEF_ITEMS.map(i=>({...i})),clues:[],msgs:[]}}
+function blank(){return{map:null,mapW:1600,mapH:1000,cols:100,rows:70,grid:50,showGrid:true,zoom:1,mapX:0,mapY:0,sx:0,sy:0,spawn:null,music:'',battle:'battle',maps:[{id:'m1',name:'Локация 1'}],mapId:'m1',units:[],cur:null,round:1,notes:'',story:'',lines:[],log:[],who:'',sel:'',items:DEF_ITEMS.map(i=>({...i})),clues:[],msgs:[],bank:0}}
 function clampZoom(z){return Math.max(.1,Math.min(3,+z.toFixed(3)))}
 function clampCells(v,d){return Math.max(10,Math.min(300,Math.round(num(v,d))))}
 // Размер поля в пикселях; картинка карты лежит в левом верхнем углу и не обрезается
@@ -823,7 +828,7 @@ function cleanPts(p){
 const cleanLines=a=>(Array.isArray(a)?a:[]).slice(0,MAXLINES).map(l=>{
   const pts=l&&typeof l==='object'?cleanPts(l.pts):null;
   if(!pts||!/^#[0-9a-f]{6}$/i.test(l.col))return null;const o={id:String(l.id||uid()).slice(0,12),by:String(l.by||'').slice(0,12),col:l.col,pts};
-  if(typeof l.t==='string'&&l.t.trim())o.t=l.t.trim().slice(0,80);return o}).filter(Boolean);
+  if(typeof l.t==='string'&&l.t.trim())o.t=l.t.trim().slice(0,80);if(o.t&&['p','r'].includes(l.s))o.s=l.s;return o}).filter(Boolean); // s: 'p' лента над местом, 'r' земля крупными буквами
 const here=u=>u.onMap&&u.mapId===S.mapId,away=u=>u.onMap&&u.mapId!==S.mapId;
 function cleanMap(s){
   s.map=typeof s.map==='string'&&(IMG_RE.test(s.map)||MAP_RE.test(s.map))?s.map:null;
@@ -844,7 +849,7 @@ function clean(d){
   s.notes=String(s.notes||'');s.story=String(s.story||'');s.who=String(s.who||'');s.sel=String(s.sel||'');
   s.log=Array.isArray(s.log)?s.log.slice(0,50):[];s.aoe=cleanAoe(s.aoe);
   s.items=(Array.isArray(s.items)?s.items:[]).filter(i=>i&&typeof i==='object').slice(0,60).map(cleanItem);
-  s.clues=cleanClues(s.clues);s.msgs=cleanMsgs(s.msgs);
+  s.clues=cleanClues(s.clues);s.msgs=cleanMsgs(s.msgs);s.bank=Math.max(0,Math.round(num(s.bank)));
   s.say=s.say&&typeof s.say==='object'&&s.say.u&&s.say.t?{u:String(s.say.u),t:String(s.say.t).slice(0,400),n:num(s.say.n)}:null;
   s.units=(Array.isArray(s.units)?s.units:[]).filter(u=>u&&typeof u==='object').map(normUnit);
   s.units.forEach(u=>{if(!s.maps.some(m=>m.id===u.mapId))u.mapId=s.mapId});
@@ -906,9 +911,18 @@ let GMCOL=(()=>{try{const c=localStorage.getItem('dnd-gmcol');return GMPAL.some(
 const heroCol=id=>PAL[Math.max(0,S.units.filter(u=>u.kind==='hero').findIndex(u=>u.id===id))%PAL.length];
 const myCol=()=>isPlayer?heroCol(me):GMCOL;
 let drawOn=false,textOn=false;
+// Красивые подписи карты мира: точка в центре надписи
+const lblW=(()=>{let c;return(t,f)=>{c=c||document.createElement('canvas').getContext('2d');c.font=f;return c.measureText(t).width}})();
+function mapLabel(l){
+  const [x,y]=l.pts[0],F='Georgia,"Palatino Linotype",serif';
+  if(l.s==='r'){const w=lblW(l.t,'bold 30px '+F)+l.t.length*7,id='arc'+l.id;
+    return `<path id="${esc(id)}" d="M${x-w/2-20} ${y+9} Q${x} ${y-9} ${x+w/2+20} ${y+9}" stroke="none"/><text class="rg" fill="${l.col}"><textPath href="#${esc(id)}" startOffset="50%">${esc(l.t)}</textPath></text>`}
+  const w=lblW(l.t,'bold 17px '+F)/2+11,h=13;
+  return `<g class="pl"><path class="tail" d="M${x-w+5} ${y-h+5} h-17 l7 ${h} l-7 ${h} h17z M${x+w-5} ${y-h+5} h17 l-7 ${h} l7 ${h} h-17z"/><path class="rib" d="M${x-w} ${y-h} Q${x} ${y-h-4} ${x+w} ${y-h} V${y+h} Q${x} ${y+h-4} ${x-w} ${y+h}z"/><text x="${x}" y="${y-1}">${esc(l.t)}</text></g>`;
+}
 function renderLines(){
   const fz=Math.round(S.grid*0.6);
-  $('#lines').innerHTML=S.lines.map(l=>l.t?`<text x="${l.pts[0][0]}" y="${l.pts[0][1]}" fill="${l.col}" font-size="${fz}">${esc(l.t)}</text>`:`<polyline points="${l.pts.map(p=>p.join(',')).join(' ')}" stroke="${l.col}"/>`).join('');
+  $('#lines').innerHTML=S.lines.map(l=>l.t&&l.s?mapLabel(l):l.t?`<text x="${l.pts[0][0]}" y="${l.pts[0][1]}" fill="${l.col}" font-size="${fz}">${esc(l.t)}</text>`:`<polyline points="${l.pts.map(p=>p.join(',')).join(' ')}" stroke="${l.col}"/>`).join('');
   $('#mycol').innerHTML=isPlayer?`<span style="color:${myCol()}" title="Твой цвет">●</span>`:'';
   $('#drawleg').innerHTML=`<span style="color:${GMCOL}">●</span> ведущий `+S.units.filter(u=>u.kind==='hero').map(u=>`<span style="color:${heroCol(u.id)}">●</span> ${esc(u.name.split(' ')[0])}`).join(' ');
 }
@@ -934,10 +948,10 @@ function stroke(e){
 $('#wrap').addEventListener('pointerdown',e=>{if(drawOn&&e.button===0&&(!isPlayer||me)){if(textOn&&!isPlayer)placeText(e);else stroke(e)}});
 function placeText(e){
   e.preventDefault();const r=$('#board').getBoundingClientRect(),x=Math.round(Math.max(0,Math.min(boardW(),(e.clientX-r.left)/S.zoom))),y=Math.round(Math.max(0,Math.min(boardH(),(e.clientY-r.top)/S.zoom)));
-  const old=S.lines.filter(l=>l.t&&!l.by).find(l=>y>l.pts[0][1]-S.grid*.5&&y<l.pts[0][1]+S.grid*.5&&x>l.pts[0][0]-S.grid*.3&&x<l.pts[0][0]+l.t.length*S.grid*.4);
+  const old=S.lines.filter(l=>l.t&&!l.by).find(l=>l.s?Math.abs(y-l.pts[0][1])<18&&Math.abs(x-l.pts[0][0])<l.t.length*(l.s==='r'?14:5)+16:y>l.pts[0][1]-S.grid*.5&&y<l.pts[0][1]+S.grid*.5&&x>l.pts[0][0]-S.grid*.3&&x<l.pts[0][0]+l.t.length*S.grid*.4);
   const v=prompt(old?'Изменить надпись (сотри весь текст, чтобы удалить):':'Надпись на карте (её увидят все):',old?old.t:'');if(v==null)return;const s=v.trim().slice(0,80);
   if(old){if(s)old.t=s;else S.lines=S.lines.filter(l=>l!==old)}
-  else{if(!s)return;if(S.lines.length>=MAXLINES){$('#warn').textContent='⚠ Слишком много линий — сотри часть';return}S.lines.push({id:uid(),by:'',col:GMCOL,pts:[[x,y],[x,y]],t:s})}
+  else{if(!s)return;if(S.lines.length>=MAXLINES){$('#warn').textContent='⚠ Слишком много линий — сотри часть';return}S.lines.push({id:uid(),by:'',col:GMCOL,pts:[[x,y],[x,y]],t:s,...(S.lines.some(l=>l.s)?{s:'p'}:{})})} // на карте мира новые надписи тоже лентой
   save();renderLines();
 }
 // Ctrl + левая кнопка мыши — рисовать без включения режима; Ctrl+Z стирает свою последнюю линию (можно много раз подряд)
@@ -948,7 +962,7 @@ document.addEventListener('keydown',e=>{
   if(isPlayer&&!me)return;
   e.preventDefault();
   if(isPlayer){send({c:'undoline',map:viewMap});return}
-  for(let i=S.lines.length-1;i>=0;i--)if(S.lines[i].by===''){S.lines.splice(i,1);save();renderLines();break}
+  for(let i=S.lines.length-1;i>=0;i--)if(S.lines[i].by===''&&!S.lines[i].s){S.lines.splice(i,1);save();renderLines();break}
 });
 const drawUi=()=>{$('#drawtog').classList.toggle('on',drawOn&&!textOn);$('#texttog').classList.toggle('on',textOn);document.body.classList.toggle('drawing',drawOn)};
 $('#drawtog').onclick=()=>{drawOn=textOn?true:!drawOn;textOn=false;drawUi()};
@@ -957,10 +971,10 @@ $('#gmcol').innerHTML=GMPAL.map(([c,n])=>`<option value="${c}" style="color:${c=
 $('#gmcol').onchange=e=>{GMCOL=e.target.value;e.target.style.color=GMCOL==='#000000'?'#888':GMCOL;try{localStorage.setItem('dnd-gmcol',GMCOL)}catch(er){}renderLines()};
 $('#mylines').onclick=()=>{
   if(isPlayer){if(me)send({c:'erase',map:viewMap});return}
-  S.lines=S.lines.filter(l=>l.by!=='');save();renderLines();
+  S.lines=S.lines.filter(l=>l.by!==''||l.s);save();renderLines(); // подписи карты мира (s) остаются
 };
 $('#seehid').onchange=e=>{seeHidden=e.target.checked;renderBoard()};
-$('#alllines').onclick=()=>{if(S.lines.length&&confirm('Стереть все линии на этой локации?')){S.lines=[];save();renderLines()}};
+$('#alllines').onclick=()=>{if(S.lines.length&&confirm('Стереть все линии на этой локации?')){S.lines=S.lines.filter(l=>l.s);save();renderLines()}};
 function renderBoard(){
   const b=$('#board');
   applyZoom();
@@ -1508,7 +1522,7 @@ function renderHud(){
   const r=u.maxHp?u.hp/u.maxHp:0,pct=Math.max(0,Math.min(100,r*100)),prev=hpPrev.get(u.id);
   const hp=`<div class="hbar${r<=.25?' low':r<=.5?' mid':''}"><i style="width:${prev==null?pct:prev}%" data-to="${pct}"></i>${u.maxHp<=60?`<span class="cl" style="--n:${Math.max(1,u.maxHp)}"></span>`:''}<b>${u.hp} / ${u.maxHp}${u.thp?` +${u.thp} 💙`:''}</b></div>`;
   hpPrev.set(u.id,pct);
-  const inv=hero?`<div class="hinv"><div class="grid">${Array.from({length:6},(_,i)=>itSlot(u.inv[i],i)).join('')}</div><div class="rel">${itSlot(u.relic,'r')}<span class="coins" data-coin title="Монеты. Нажми, чтобы отдать монету другому герою" style="cursor:pointer">🪙 ${u.coins}</span></div></div>`:'';
+  const inv=hero?`<div class="hinv"><div class="grid">${Array.from({length:6},(_,i)=>itSlot(u.inv[i],i)).join('')}</div><div class="rel">${itSlot(u.relic,'r')}<span class="coins" data-coin title="Монеты и копилка храма. Нажми, чтобы отдать монету другому герою или на храм" style="cursor:pointer;white-space:nowrap">🪙 ${u.coins} · 🏛 ${S.bank}</span></div></div>`:'';
   // Проверки вне боя: переключатель «Проверка / Спасбросок / Навык», шесть кнопок меняют значения под выбранный режим
   const CKM=[['chk','Проверка'],['sav','Спасбросок'],['skill','Навык']],cm=CKM.some(x=>x[0]===hudChk)?hudChk:'chk';
   const ckb=cm==='skill'?GROUPS.map(([g])=>[g,g,grB(u,g),grLv(u,g)]):ST.map(([k,n])=>[k,n,cm==='sav'?saveB(u,k):stm(u,k),cm==='sav'?(u.sv.includes(k)?1:0):0]);
@@ -1651,6 +1665,7 @@ function itemPop(u,i,el){
 $('#itpop').addEventListener('click',e=>{
   const b=e.target.closest('[data-ia]'),p=$('#itpop');if(!b)return;
   const u=byId(p.dataset.u),i=p.dataset.i==='r'?'r':+p.dataset.i,a=b.dataset.ia;if(!u)return void(p.hidden=true);
+  if(a==='bank'){p.hidden=true;if(!isPlayer){S.bank++;logMsg(`🏛 Храм получает монету в копилку (в копилке ${S.bank})`);save();renderAll(true)}return}
   if(a==='eat'){const er=eatErr(u,u.inv[i]);if(er){p.hidden=true;return hudMsg(er)}
     if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Точно съесть? Назад не вернёшь';return}
     p.hidden=true;if(isPlayer)send({c:'act',type:'eat',i,n:u.inv[i].name});else eatItem(u,i);return}
@@ -1665,14 +1680,22 @@ function passCoin(u,h){
   if(u.coins<1)return 'У тебя нет монет';
   u.coins--;h.coins++;logMsg(`🪙 ${u.name} отдаёт монету: ${h.name} (у ${u.name.split(' ')[0]} ${u.coins}, у ${h.name.split(' ')[0]} ${h.coins})`);save();renderAll(true);return '';
 }
+// Копилка «На храм»: положить может любой герой, забрать нельзя никому
+function bankCoin(u){
+  if(!u||u.kind!=='hero')return 'Некому класть';
+  if(u.coins<1)return 'У тебя нет монет';
+  u.coins--;S.bank++;logMsg(`🏛 ${u.name} кладёт монету в копилку «На храм» (в копилке ${S.bank}, у ${u.name.split(' ')[0]} ${u.coins})`);save();renderAll(true);return '';
+}
 function coinPop(u,el){
   const p=$('#itpop');hideTip();
-  p.innerHTML=`<b>🪙 Монеты: ${u.coins}</b><p>Отдать одну монету другому герою</p><div class="pb"><select data-ip title="Отдать одну монету"><option value="">Отдать…</option>${S.units.filter(h=>h.kind==='hero'&&h!==u).map(h=>`<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select><button data-ia="x">✕</button></div>`;
+  p.innerHTML=`<b>🪙 Монеты: ${u.coins}</b><p>Отдать одну монету другому герою или в копилку.<br>🏛 На храм собрано: ${isPlayer?`<b>${S.bank}</b>. Забрать оттуда нельзя.`:`<input data-bank class="n" type="number" min="0" value="${S.bank}" style="width:60px" title="Менять может только ведущий">`}</p><div class="pb"><select data-ip title="Отдать одну монету"><option value="">Отдать…</option><option value="bank">🏛 На храм</option>${S.units.filter(h=>h.kind==='hero'&&h!==u).map(h=>`<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select>${isPlayer?'':'<button data-ia="bank" title="Доход храма: монета в копилку не из кармана героя">🏛 +1 храму</button>'}<button data-ia="x">✕</button></div>`;
   p.dataset.i='c';p.dataset.u=u.id;p.hidden=false;
   const r=el.getBoundingClientRect();p.style.left=Math.max(6,Math.min(innerWidth-p.offsetWidth-6,r.left-80))+'px';p.style.bottom=(innerHeight-r.top+8)+'px';p.style.top='auto';
 }
-$('#itpop').addEventListener('change',e=>{const s=e.target.closest('[data-ip]'),p=$('#itpop'),u=byId(p.dataset.u);
-  if(s&&s.value&&u&&p.dataset.i==='c'){p.hidden=true;if(isPlayer)return send({c:'act',type:'passcoin',to:s.value});const er=passCoin(u,byId(s.value));if(er)hudMsg(er);return}
+$('#itpop').addEventListener('change',e=>{
+  if(e.target.dataset.bank!=null){if(isPlayer)return;const n=Math.max(0,Math.round(num(e.target.value,S.bank)));e.target.value=n;if(n!==S.bank){S.bank=n;logMsg(`🏛 Ведущий поправил копилку «На храм»: теперь ${n}`);save();renderAll(true)}return}
+  const s=e.target.closest('[data-ip]'),p=$('#itpop'),u=byId(p.dataset.u);
+  if(s&&s.value&&u&&p.dataset.i==='c'){p.hidden=true;if(isPlayer)return send({c:'act',type:'passcoin',to:s.value});const er=s.value==='bank'?bankCoin(u):passCoin(u,byId(s.value));if(er)hudMsg(er);return}
   const i=+p.dataset.i;if(!s||!s.value||!u||!u.inv[i])return;p.hidden=true;
   if(isPlayer)return send({c:'act',type:'pass',i,n:u.inv[i].name,to:s.value});const er=passItem(u,i,byId(s.value));if(er)hudMsg(er)});
 // Выбор цели: нажал способность (кнопка или клавиша) → курсор-прицел → клик по фишке на карте
@@ -3571,7 +3594,7 @@ function viewFor(){
     if(c.onMap&&!open.has(c.mapId)){c.onMap=false;c.mapId=''}
     return c});
   const ids=new Set(units.map(u=>u.id));
-  return{battle:S.battle,say:S.say&&ids.has(S.say.u)?S.say:null,maps,units,aoe:S.aoe&&open.has(S.aoe.map)?S.aoe:null,cur:ids.has(S.cur)?S.cur:null,round:S.round,who:'',
+  return{battle:S.battle,bank:S.bank,say:S.say&&ids.has(S.say.u)?S.say:null,maps,units,aoe:S.aoe&&open.has(S.aoe.map)?S.aoe:null,cur:ids.has(S.cur)?S.cur:null,round:S.round,who:'',
     log:S.log.filter(l=>!l.mapId||open.has(l.mapId)),
     last:last&&ids.has(last.pid)?{pid:last.pid,items:last.items,paid:last.paid}:null};
 }
@@ -3626,7 +3649,7 @@ function command(c,d){
   if(d.c==='tell'){const x=String(d.x||'').trim().slice(0,500);if(!x)return;const now=Date.now();if(now-(c.tellT||0)<2000)return deny('Не так быстро, подожди пару секунд');c.tellT=now;S.msgs.unshift({id:uid(),to:u.name,x,r:false,fr:true});S.msgs=S.msgs.slice(0,100);save();renderKnowGM();hudMsg(`📩 ${short(u.name)} пишет тебе лично (вкладка «Мастер»)`);return}
   if(d.c==='seen'){const ids=(Array.isArray(d.ids)?d.ids:[]).slice(0,100).map(String);let n=0;S.msgs.forEach(m=>{if(!m.fr&&m.to===u.name&&!m.r&&ids.includes(m.id)){m.r=true;n++}});if(n){save();renderKnowGM()}return}
   if(d.c==='act'&&(d.type==='eat'||d.type==='pass')){const i=Math.round(num(d.i,-1));if(!u.inv[i]||u.inv[i].name!==d.n)return deny('Такого предмета уже нет');const er=d.type==='eat'?eatItem(u,i):passItem(u,i,byId(String(d.to||'')));return er?deny(er):undefined}
-  if(d.c==='act'&&d.type==='passcoin'){const er=passCoin(u,byId(String(d.to||'')));return er?deny(er):undefined}
+  if(d.c==='act'&&d.type==='passcoin'){const er=d.to==='bank'?bankCoin(u):passCoin(u,byId(String(d.to||'')));return er?deny(er):undefined}
   if(d.c==='act'&&d.type==='item'){const i=d.i==='r'?'r':Math.round(num(d.i,-1));if(i==='r'?!u.relic:!(i>=0&&i<u.inv.length))return deny('Такого предмета нет');return useItem(u,i)} // предмет не бросок: ждать «Принять» не нужно
   if(locked(u.id))return deny('Подожди: ведущий ещё не принял прошлое действие');
   if(d.c==='die'){
