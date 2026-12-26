@@ -1627,9 +1627,18 @@ function holyWater(u,i){
   tracked(u.id,false,()=>{const s=hurt(t,rog?amt:t.hp);logMsg(`🪣 ${u.name} плещет святой водой на ${t.name}: ${rog?`−${amt} хитов`:'бес исчезает'}${s}${masked(t)?'':` · ❤ ${t.hp}/${t.maxHp}`}${t.hp<=0?' — повержен!':''}`)});
   if(--it.qty<=0)u.inv.splice(i,1);save();renderAll(true);renderLog();
 }
+// Лечебный предмет (в описании «лечит 2d4+2»): стол сам кидает кости и прибавляет хиты
+const healDice=it=>{const m=/лечит\s+(\d*[dкд]\d+(?:\s*\+\s*\d+)?)/i.exec(it.desc||'');return m?m[1]:''};
+function healItem(u,i){
+  const it=u.inv[i],d=healDice(it);if(u.hp>=u.maxHp)return logMsg(`🎒 ${u.name}: хиты и так полные, «${it.name}» не потрачен`);
+  tracked(u.id,false,()=>{const D=rollDice(d,false),h=u.hp;u.hp=Math.min(u.maxHp,u.hp+D.tot);
+    show(u.name,it.name,`лечение ${D.txt} = ${D.tot} · ❤ ${u.hp}/${u.maxHp}${h<=0?' — снова на ногах!':''}`,'+'+D.tot,'crit',null,[{title:`${it.name}: лечение`,dice:D.dice,res:'+'+D.tot,cls:'hit',sub:D.txt}])});
+  if(--it.qty<=0)u.inv.splice(i,1);save();renderAll(true);renderLog();
+}
 function useItem(u,i){
   const it=i==='r'?u.relic:u.inv[i];if(!it||GIFTS[it.name])return;
   if(i!=='r'&&/святой воды/i.test(it.name))return holyWater(u,i);
+  if(i!=='r'&&healDice(it))return healItem(u,i);
   if(i==='r')logMsg(`🏺 ${u.name} использует реликвию «${it.name}»`);
   else{logMsg(`🎒 ${u.name} использует «${it.name}»${it.qty>1?` (осталось ${it.qty-1})`:''}`);if(--it.qty<=0)u.inv.splice(i,1)}
   save();renderAll(true);renderLog();
@@ -2149,7 +2158,8 @@ function spawnNear(u,spec,o){
   const [name,k]=spec.split(':'),p=MONSTERS.find(m=>m.name===name),c=Math.max(1,Math.min(10,+k||1));
   if(!p)return logMsg(`${u.name}: в бестиарии нет «${name}»`);
   const made=[],ids=[];for(let i=0;i<c;i++){const n=newMonster(p);n.onMap=true;placeNear(n,u);
-    if(o&&o.ally){n.kind='npc';n.showStats=false} // НПС с открытыми числами стол считает врагомif(o&&o.life&&S.cur)n.gone=S.round+o.life;
+    if(o&&o.ally){n.kind='npc';n.showStats=false} // НПС с открытыми числами стол считает врагом
+    if(o&&o.life&&S.cur)n.gone=S.round+o.life;
     if(S.cur&&!n.hidden)n.initRoll=(n.initAdv?Math.max(rnd(20),rnd(20)):rnd(20))+initB(n); // бой идёт: позванный сразу бросает инициативу
     S.units.push(n);made.push(n.name);ids.push(n.id)}
   logMsg(`📣 ${u.name} зовёт подмогу: ${made.join(', ')}`);if(lastEntry)lastEntry.sp=ids;
@@ -2194,9 +2204,16 @@ $('#initroll').onclick=()=>{
   if(stages.length){holdFor(rollMs(m));sendRoll(m);playRoll(m)}
   S.round=1;const o=order();S.cur=o.length?o[0].id:null;startTurn(byId(S.cur));save();renderAll(true);flushHold();
 };
+// Яд, который повесил ведущий: в конце своего хода спасбросок Телосложения Сл 12, успех снимает
+function poisonSave(u){
+  const P=u&&u.hp>0?u.fx.filter(e=>e.k==='poison'&&!e.by):[];if(!P.length)return;
+  const q=rollSave(u,'con'),sum=q.v+saveB(u,'con'),ok=!q.fail&&sum>=12;q.C.forEach(([,e])=>dropFx(u,e));
+  if(ok)u.fx=u.fx.filter(e=>!P.includes(e));
+  logMsg(`🤢 ${u.name}, яд: спасбросок Тел ${q.v} ${sg(saveB(u,'con'))} = ${sum}${q.tag} против Сл 12, ${ok?'яд прошёл':'ещё отравлен'}`);
+}
 $('#initnext').onclick=()=>{
   const o=order().filter(u=>u.hp>0||u.kind==='hero'||(u.tr.includes('regen')&&!hasFx(u,'noreg')));if(!o.length)return;
-  if(S.cur)tickFx(S.cur,'e'); // мёртвых врагов пропускаем, упавших героев — нет
+  if(S.cur){poisonSave(byId(S.cur));tickFx(S.cur,'e')} // мёртвых врагов пропускаем, упавших героев — нет
   const i=o.findIndex(u=>u.id===S.cur);
   if(i<0||i===o.length-1){S.cur=o[0].id;if(i>=0)S.round++;S.units.forEach(u=>u.fx=u.fx.filter(e=>e.k==='noreg'||!e.own||o.some(x=>x.id===e.own)))}else S.cur=o[i+1].id;
   // призванные на время (Воин света): срок вышел — уходят с карты сами
@@ -3223,7 +3240,7 @@ const MONSTERS=[
  {name:'Тролль',icon:'🧌',cr:'5',ac:15,hp:94,init:1,s:[18,13,20,7,9,7],atk:[['Разрыв',7,'2d6+4']],note:'Мультиатака: 3 Разрыва (досягаемость 10 фт). Регенерация: +15 хитов в начале хода, кислота или огонь отключают на ход. Умирает только при 0 хитов без регенерации.'},
  // --- враги и НПС эпизода 2 (числа SRD 5.2.1, где отмечено; хиты подогнаны под 3–5 героев 3 уровня) ---
  {name:'Фанатик-культист',icon:'🦅',cr:'2',ac:13,hp:40,init:2,s:[11,14,12,10,14,13],sv:['wis'],atk:[['Клинок договора',4,'1d8+2+2d6','',true]],ab:[['Приказ','long',0,2],['Духовное оружие','long',0,2]],note:'В SRD 44 хита, у нас 40 под 4 героев (на 5 героев ставь 44). В эпизоде 2 это Исидор Чернопёров. Клинок договора: +2d6 некротического уже в уроне. Заклинания (Мудрость, Сл 12): Приказ (2/день), Духовное оружие бонусным действием (2/день, 1d8+2 силовым). Удержание личности 1/день НЕ применять: выключает героя из боя.'},
- {name:'Бес',icon:'😈',cr:'1',ac:13,hp:21,init:3,s:[6,17,13,11,12,14],atk:[['Жало',5,'1d6+3+2d6','',true]],ab:[['Невидимость','short',0,1]],note:'Жало: +2d6 ядом уже в уроне. Невидимость по желанию, превращается в крысу, ворона или паука. Сопротивление холоду, иммунитет к огню и яду, преимущество на спасброски против магии. Педант, любит бумаги.'},
+ {name:'Бес',icon:'😈',cr:'1',ac:13,hp:21,init:3,s:[6,17,13,11,12,14],atk:[['Жало',5,'1d6+3+2d6']],ab:[['Невидимость','short',0,1]],note:'Жало: +2d6 ядом уже в уроне. Невидимость по желанию, превращается в крысу, ворона или паука. Сопротивление холоду, иммунитет к огню и яду, преимущество на спасброски против магии. Педант, любит бумаги.'},
  // НПС (мирные, для быстрой расстановки)
  {name:'Матрёна Подливка',icon:'🍲',cr:'0',kind:'npc',ac:10,hp:9,init:0,s:[10,10,10,10,10,10],atk:[['Скалка',2,'1d4+1']],note:'Трактирщица, Контора авантюристов. Продаёт слухи за монету.'},
  {name:'Пуговка',icon:'👧',cr:'0',kind:'npc',ac:10,hp:5,init:0,s:[8,12,10,10,12,10],atk:[],note:'Девочка-разносчица, знает тропы. Хочет монету.'},
@@ -3274,7 +3291,7 @@ const MONSTERS=[
   {name:'Хохлатка',icon:'🐔',cr:'0',kind:'npc',ac:11,hp:2,init:1,s:[2,12,8,2,10,6],atk:[],note:'Курица, ходит за Брундюком. Говорит только с ним. Сплетница.'},
   {name:'Курица-Пантелей',icon:'🐔',cr:'0',kind:'npc',ac:10,hp:2,init:1,s:[2,10,8,10,10,10],atk:[],note:'Бывший отец Пантелей, Петух превратил его в курицу. Пахнет серой, просит подписать прошение.'},
   // --- ep4: враги и НПС эпизода 4 «Чужие дети» (SRD 5.2 подняты по решению Боди, расчёт tmp/scripts/epizod-4/sim-ep4.js) ---
-  {name:'Бес-пристав',icon:'😈',cr:'1',ac:13,hp:36,init:3,s:[6,17,13,11,12,14],atk:[['Жало',7,'1d6+5+2d6','',true]],note:'Бес SRD 5.2, усилен под 3 героев 4-го уровня: хиты 21 → 36, попадание +5 → +7, урон +2. +2d6 ядом уже в уроне. Огонь не берёт, святая вода убирает сразу. На троих героев четыре беса.'},
+  {name:'Бес-пристав',icon:'😈',cr:'1',ac:13,hp:36,init:3,s:[6,17,13,11,12,14],atk:[['Жало',7,'1d6+5+2d6']],note:'Бес SRD 5.2, усилен под 3 героев 4-го уровня: хиты 21 → 36, попадание +5 → +7, урон +2. +2d6 ядом уже в уроне. Ярость режет жало вдвое. Огонь не берёт, святая вода убирает сразу. На троих героев четыре беса.'},
   {name:'Вулкан Железюков',icon:'⚒️',cr:'2',kind:'elite',ac:13,hp:110,init:1,s:[18,12,17,10,11,9],atk:[['Молот',7,'1d12+5']],note:'Дуэль эпизода 4. Берсерк SRD 5.2, усилен: хиты 67 → 110, попадание +5 → +7, два удара, урон 1d12+5. На половине хитов преимущество (стол сам). Осталось 40 или меньше, а Брундюк не падал: бутылёк, +20–30 хитов, один раз.'},
   {name:'Вовкулак',icon:'🐺',cr:'3',kind:'boss',ac:15,hp:170,init:4,s:[20,18,16,14,12,14],atk:[['Клыки и когти',8,'2d8+5']],note:'Босс эпизода 4. Оборотень SRD 5.2 (КД 15, укус 2d8+3), усилен: хиты 71 → 170, попадание +5 → +8, урон +2, проклятие убрали. На половине хитов преимущество (стол сам). Слабости: «Слабо?» и «Звон цепи», раз за бой каждая. Посчитан на троих героев и четыре волка. Вторая попытка: 120 хитов и два волка.'},
   {name:'Волк стаи',icon:'🐺',cr:'1',ac:12,hp:16,init:2,s:[16,15,12,3,12,6],atk:[['Укус',7,'1d6+6']],note:PACK+' Волк SRD 5.2, усилен: хиты 11 → 16, попадание +4 → +7, урон 1d6+6. Укус сбивает с ног.'},
@@ -3329,8 +3346,15 @@ Object.assign(UPM,{'Сержант Индюков':UPM['Босс гоблино�
 Object.assign(UPM,{'Бес-пристав':{ty:'fiend',tr:['mr']},'Волк стаи':UPM['Волк'],'Вулкан Железюков':{tr:['mad']},'Вовкулак':{tr:['mad'],addAb:[{name:'Построились!',ico:'📯',max:1,reset:'long',desc:'Раз за бой: два волка стаи бьют сразу, вне очереди. Нажми, потом ударь двумя волками.'},{name:'Слабо?',ico:'🐓',max:1,reset:'long',desc:'Кто-то из героев крикнул «Слабо?». В свой ход волк бежит к крикнувшему и бьёт только его. Раз за бой.'},{name:'Звон цепи',ico:'⛓️',eff:'mock',max:1,reset:'long',desc:'Герои звякнули цепью: первый удар волка в этот ход с помехой, стол считает сам. Раз за бой.'}]}}); /*ep4upm*/
 const WING={name:'Левое Крыло',ico:'🍗',desc:'Часть Великой Жареной Курицы. Жареное, тёплое, с корочкой. Пока не съедено, просто лежит и пахнет.'};
 const wingItem=i=>i.ab&&i.ab.name==='Счастливое Крыло'?cleanItem(WING):i;
+// Правки 2026-12-26, доходят и до фишек, которые уже стоят на столе посреди игры
+const VULKAN_AB=[{name:'Бутылёк',ico:'🧪',max:1,reset:'long',desc:'У Вулкана 40 хитов или меньше, а Брундюк ещё не падал: жми. +25 хитов, стол прибавит сам. Раз за бой.'},{name:'Вставай, сынок',ico:'❤️',max:1,reset:'long',desc:'Брундюк упал: жми. Он встаёт с 25 хитами, яд снят, Ярость, «В лоб» и стойкость снова готовы, а Вулкан пропускает ход. Раз за бой.'}];
+function up3(u){
+  const b=baseName(u.name).replace(/\s*\(.*\)$/,'');
+  if(/^Бес/.test(b))u.atk.forEach(a=>{if(a.name==='Жало')a.mg=false}); // жало: удар вблизи, Ярость режет вдвое
+  if(b==='Вулкан Железюков')VULKAN_AB.forEach(x=>{if(!u.ab.some(y=>y.name===x.name))u.ab.push(cleanAb(x))});
+}
 function upgrade(u){
-  if(u.v>=2)return u;u.v=2;
+  if(u.v>=3)return u;const v0=u.v;u.v=3;up3(u);if(v0>=2)return u;
   if(u.kind==='hero'&&!u.xp&&u.lvl<4)u.xp=2; // 4-й уровень после эпизода 3; получил его, кружок пустой
   const gift=u.ab.findIndex(b=>b.name==='Счастливое Крыло');if(gift>=0){u.ab.splice(gift,1);if(u.inv.length<6&&!u.inv.some(i=>i.name===WING.name))u.inv.push(cleanItem(WING))} // Крыло не съедено: это предмет
   const X=UPM[baseName(u.name)];if(!X)return u;
@@ -3408,6 +3432,10 @@ function doAb(u,ab,t){
   if(ab.dur>0&&ab.on&&ab.left>0)return logMsg(`${u.name}: «${ab.name}» уже действует (осталось ходов: ${ab.left}), заряд не потрачен`);
   if(ab.req&&!durUp(u,ab.req))return logMsg(`${u.name}: «${ab.name}» работает только при включённой «${ab.req}», сначала нажми её (заряд не потрачен)`);
   if(ab.mark){const prev=u.markId,pay=payer(u,ab);u.markId=t.id;spend(pay);if(ab.pt)ab.fz=true;logMsg(`🎯 ${u.name}: «${ab.name}» → ${t.name}, +${ab.mark} к каждому попаданию (${pay.name} ${abTxt(pay)})`);if(lastEntry)lastEntry.mk=[u.id,prev];return}
+  if(ab.name==='Бутылёк'){spend(ab);const h=u.hp;u.hp=Math.min(u.maxHp,u.hp+25);return logMsg(`🧪 ${u.name} выпивает бутылёк: +${u.hp-h} хитов`)}
+  if(ab.name==='Вставай, сынок'){const b=S.units.find(x=>x.kind==='hero'&&x.name.startsWith('Брундюк'));if(!b||b.hp>0)return logMsg('❤️ Брундюк на ногах, кнопка не потрачена');
+    spend(ab);b.hp=Math.min(b.maxHp,25);b.fx=b.fx.filter(e=>e.k!=='poison'&&e.k!=='prone');b.ab.forEach(x=>{if(['Ярость','В лоб','Непоколебимая стойкость'].includes(x.name))x.used=0});addFx(u,'skip',{src:ab.name});
+    return logMsg(`❤️ ${b.name} встаёт: ${b.hp} хитов, силы вернулись. ${u.name} пропускает ход`)}
   spend(ab);
   if(ab.cull){ // «Отзыв подписей / книга украдена»: лишние помощники уходят с карты (скрываются), последний остаётся
     const [nm,k]=ab.cull.split(':'),L=S.units.filter(x=>x.onMap&&!x.hidden&&x.hp>0&&x.mapId===u.mapId&&baseName(x.name)===nm),v=L.slice(L.length-Math.min(+k,Math.max(0,L.length-1))); // последний всегда остаётся
